@@ -123,11 +123,53 @@ async function tickAt(t: T, s: Setup, local: string) {
   await t.mutation(internal.rotaDays.tick, { khatmaId: s.khatmaId });
 }
 
-/** Ticks at 08:00 on each January date from `from` to `to`: each closes and counts the day before. */
+/**
+ * What `deliver` does with each queued miss warning, without the HTTP call:
+ * sends it when `plan` says it can go (marking it sent), else skips it.
+ */
+async function deliverWarnings(t: T) {
+  const rows = await t.run(async (ctx) =>
+    (await ctx.db.query("rotaOutbox").collect()).filter(
+      (r) => r.kind === "missWarning" && r.sentAt === null && !r.skippedAt,
+    ),
+  );
+  for (const row of rows) {
+    const plan = await t.query(internal.rotaOutbox.plan, { outboxId: row._id });
+    if (plan && "phone" in plan) {
+      await t.mutation(internal.rotaOutbox.markSent, { outboxId: row._id });
+    } else {
+      await t.mutation(internal.rotaOutbox.markSkipped, { outboxId: row._id });
+    }
+  }
+}
+
+/**
+ * Ticks at 08:00 on each January date from `from` to `to`: each closes and
+ * counts the day before, and its warnings go out where they can.
+ */
 async function runDays(t: T, s: Setup, from: number, to: number) {
   for (let d = from; d <= to; d++) {
     await tickAt(t, s, `2027-01-${String(d).padStart(2, "0")}T08:00`);
+    await deliverWarnings(t);
   }
+}
+
+/** Opens the reader's 24-hour window for the whole test, so free-form warnings reach them. */
+function openWindow(t: T, phone = "+971500000100") {
+  return t.run((ctx) =>
+    ctx.db.insert("waContacts", {
+      phone,
+      lastInboundAt: dubai("2027-03-01T00:00"),
+    }),
+  );
+}
+
+function sentWarnings(t: T) {
+  return t.run(async (ctx) =>
+    (await ctx.db.query("rotaOutbox").collect())
+      .filter((r) => r.kind === "missWarning" && r.sentAt !== null)
+      .map((r) => r.miss),
+  );
 }
 
 function dayOn(t: T, s: Setup, date: string) {
@@ -357,28 +399,32 @@ test("a day that closes while the khatma is paused doesn't count", async () => {
 // ---------------------------------------------------------------------------
 // Warnings and the stop
 
-test("with the default 5: warnings at 3 and 4, the organizer told at 3, and the stop at 5", async () => {
+test("with the default 5: warnings at 3 and 4, the organizer told at the first sent, and the stop at 5", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t, [{ slot: 2 }]);
+  await openWindow(t);
   const [id] = s.participants;
   await runDays(t, s, 16, 18); // two misses
   expect(await warnings(t)).toEqual([]);
-  expect(await organizerNotes(t, s, "rotaSilent")).toEqual([]);
+  expect(await organizerNotes(t, s, "rotaMissWarned")).toEqual([]);
 
   await runDays(t, s, 19, 19); // the third
   expect(await warnings(t)).toEqual([
     { participantId: id, miss: { count: 3, stopAt: 5 } },
   ]);
-  const told = await organizerNotes(t, s, "rotaSilent");
+  expect((await participant(t, id!)).missWarnedAt).toBeGreaterThanOrEqual(
+    dubai("2027-01-19T08:00"),
+  );
+  const told = await organizerNotes(t, s, "rotaMissWarned");
   expect(told).toHaveLength(1);
   expect(told[0]).toMatchObject({ name: "قارئ 1", count: 3 });
 
   await runDays(t, s, 20, 20); // the fourth: the last warning, no second note
-  expect((await warnings(t)).map((w) => w.miss)).toEqual([
+  expect(await sentWarnings(t)).toEqual([
     { count: 3, stopAt: 5 },
     { count: 4, stopAt: 5 },
   ]);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(1);
+  expect(await organizerNotes(t, s, "rotaMissWarned")).toHaveLength(1);
   expect((await participant(t, id!)).silencedAt ?? null).toBeNull();
 
   await runDays(t, s, 21, 21); // the fifth stops the messages
@@ -386,14 +432,17 @@ test("with the default 5: warnings at 3 and 4, the organizer told at 3, and the 
   expect(stopped.silencedAt).toBe(dubai("2027-01-21T08:00"));
   expect(stopped.missCount).toBe(5);
   expect(await warnings(t)).toHaveLength(2);
-  const silenced = await organizerNotes(t, s, "rotaSilenced");
+  const silenced = await organizerNotes(t, s, "rotaMissStopped");
   expect(silenced).toHaveLength(1);
   expect(silenced[0]).toMatchObject({ name: "قارئ 1", count: 5 });
+  // The old silence rule's kinds aren't used any more.
+  expect(await organizerNotes(t, s, "rotaSilent")).toEqual([]);
+  expect(await organizerNotes(t, s, "rotaSilenced")).toEqual([]);
 
   // Nothing more is counted, and no juz' message goes to them.
   await runDays(t, s, 22, 22);
   expect(await misses(t, id!)).toBe(5);
-  expect(await organizerNotes(t, s, "rotaSilenced")).toHaveLength(1);
+  expect(await organizerNotes(t, s, "rotaMissStopped")).toHaveLength(1);
   const juz = await t.run(async (ctx) =>
     (await ctx.db.query("rotaOutbox").collect()).filter(
       (r) => r.kind === "juz" && r.createdAt >= dubai("2027-01-22T00:00"),
@@ -402,38 +451,120 @@ test("with the default 5: warnings at 3 and 4, the organizer told at 3, and the 
   expect(juz).toEqual([]);
 });
 
-test("a day read between the warnings starts over: warnings come again only at 3", async () => {
+test("nobody is stopped before a warning reached them: the warnings go on, each saying the next miss stops", async () => {
   const t = convexTest(schema, modules);
+  // No window and no template: every warning is dropped.
   const s = await setup(t, [{ slot: 2 }]);
   const [id] = s.participants;
-  await runDays(t, s, 16, 19); // three misses
+  await runDays(t, s, 16, 22); // six misses
+  let p = await participant(t, id!);
+  expect(p.missCount).toBe(6);
+  expect(p.silencedAt ?? null).toBeNull();
+  expect(p.missWarnedAt ?? null).toBeNull();
+  expect(await sentWarnings(t)).toEqual([]);
+  expect((await warnings(t)).map((w) => w.miss)).toEqual([
+    { count: 3, stopAt: 5 },
+    { count: 4, stopAt: 5 },
+    { count: 5, stopAt: 6 },
+    { count: 6, stopAt: 7 },
+  ]);
+  // No organizer note for a warning that never went.
+  expect(await organizerNotes(t, s, "rotaMissWarned")).toEqual([]);
+  expect(await organizerNotes(t, s, "rotaMissStopped")).toEqual([]);
+
+  // They write in: the seventh miss's warning reaches them and tells the organizers.
+  await openWindow(t);
+  await runDays(t, s, 23, 23);
+  expect(await sentWarnings(t)).toEqual([{ count: 7, stopAt: 8 }]);
+  expect(missWarningText(7, 8)).toContain("إن لم تُسجَّل قراءتك القادمة");
+  expect((await organizerNotes(t, s, "rotaMissWarned"))[0]?.count).toBe(7);
+  p = await participant(t, id!);
+  expect(p.silencedAt ?? null).toBeNull();
+
+  // The next miss stops them.
+  await runDays(t, s, 24, 24);
+  p = await participant(t, id!);
+  expect(p.silencedAt).toBe(dubai("2027-01-24T08:00"));
+  expect((await organizerNotes(t, s, "rotaMissStopped"))[0]?.count).toBe(8);
+});
+
+test("a lowered count stops nobody without a warning sent in this streak", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, [{ slot: 2 }], { missStopCount: 10 });
+  await openWindow(t);
+  const [id] = s.participants;
+  await runDays(t, s, 16, 22); // six misses, below the first warning at 8
+  expect(await warnings(t)).toEqual([]);
+  await t.run(async (ctx) => {
+    const k = await ctx.db.get(s.khatmaId);
+    await ctx.db.patch(s.khatmaId, { rota: { ...k!.rota!, missStopCount: 5 } });
+  });
+  await runDays(t, s, 23, 23); // the seventh: past 5, but no warning yet
+  expect((await participant(t, id!)).silencedAt ?? null).toBeNull();
+  expect(await sentWarnings(t)).toEqual([{ count: 7, stopAt: 8 }]);
+  await runDays(t, s, 24, 24);
+  expect((await participant(t, id!)).silencedAt).not.toBeNull();
+});
+
+test("a day read between the warnings starts over: warnings and the organizer note come again only at 3", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, [{ slot: 2 }]);
+  await openWindow(t);
+  const [id] = s.participants;
+  await runDays(t, s, 16, 19); // three misses, one warning sent
+  expect((await participant(t, id!)).missWarnedAt).not.toBeNull();
   await markRead(t, s, "2027-01-19", 5);
   await runDays(t, s, 20, 20);
-  expect(await misses(t, id!)).toBe(0);
+  expect(await participant(t, id!)).toMatchObject({
+    missCount: 0,
+    missWarnedAt: null,
+  });
   await runDays(t, s, 21, 23); // three more
   expect((await warnings(t)).map((w) => w.miss?.count)).toEqual([3, 3]);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(2);
+  expect(await organizerNotes(t, s, "rotaMissWarned")).toHaveLength(2);
+});
+
+test("a warning whose count moved on since it was queued isn't sent", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, [{ slot: 2 }]);
+  await openWindow(t);
+  const [id] = s.participants;
+  for (const d of [16, 17, 18, 19]) {
+    await tickAt(t, s, `2027-01-${d}T08:00`); // queues the warning at 3, unsent
+  }
+  const row = await t.run(async (ctx) =>
+    (await ctx.db.query("rotaOutbox").collect()).find(
+      (r) => r.kind === "missWarning",
+    ),
+  );
+  // The organizer marked the day read meanwhile, and the count started over.
+  await t.run((ctx) => ctx.db.patch(id!, { missCount: 0 }));
+  expect(
+    await t.query(internal.rotaOutbox.plan, { outboxId: row!._id }),
+  ).toBeNull();
 });
 
 test("a khatma's own count of 3 warns at 1 and 2 and stops at 3", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t, [{ slot: 2 }], { missStopCount: 3 });
+  await openWindow(t);
   const [id] = s.participants;
   await runDays(t, s, 16, 17);
   expect((await warnings(t)).map((w) => w.miss)).toEqual([
     { count: 1, stopAt: 3 },
   ]);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(1);
+  expect(await organizerNotes(t, s, "rotaMissWarned")).toHaveLength(1);
   await runDays(t, s, 18, 18);
   expect((await warnings(t)).map((w) => w.miss?.count)).toEqual([1, 2]);
   await runDays(t, s, 19, 19);
   expect((await participant(t, id!)).silencedAt).not.toBeNull();
-  expect((await organizerNotes(t, s, "rotaSilenced"))[0]?.count).toBe(3);
+  expect((await organizerNotes(t, s, "rotaMissStopped"))[0]?.count).toBe(3);
 });
 
 test("a count of 10 warns at 8 and 9", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t, [{ slot: 2 }], { missStopCount: 10 });
+  await openWindow(t);
   const [id] = s.participants;
   await runDays(t, s, 16, 23); // seven misses
   expect(await warnings(t)).toEqual([]);
@@ -442,7 +573,7 @@ test("a count of 10 warns at 8 and 9", async () => {
     { count: 8, stopAt: 10 },
     { count: 9, stopAt: 10 },
   ]);
-  expect((await organizerNotes(t, s, "rotaSilent"))[0]?.count).toBe(8);
+  expect((await organizerNotes(t, s, "rotaMissWarned"))[0]?.count).toBe(8);
   expect((await participant(t, id!)).silencedAt ?? null).toBeNull();
   await runDays(t, s, 26, 26);
   expect((await participant(t, id!)).silencedAt).not.toBeNull();
@@ -451,12 +582,13 @@ test("a count of 10 warns at 8 and 9", async () => {
 test("a count of 2 warns once, at 1, and tells the organizer then", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t, [{ slot: 2 }], { missStopCount: 2 });
+  await openWindow(t);
   const [id] = s.participants;
   await runDays(t, s, 16, 17);
   expect((await warnings(t)).map((w) => w.miss)).toEqual([
     { count: 1, stopAt: 2 },
   ]);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(1);
+  expect(await organizerNotes(t, s, "rotaMissWarned")).toHaveLength(1);
   await runDays(t, s, 18, 18);
   expect((await participant(t, id!)).silencedAt).not.toBeNull();
 });
@@ -481,15 +613,43 @@ test("the admin's default applies to a khatma without its own count", async () =
 test("0 is off: no warnings, no stop, and no count left to stop someone later", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t, [{ slot: 2 }], { missStopCount: 0 });
+  await openWindow(t);
   const [id] = s.participants;
-  await t.run((ctx) => ctx.db.patch(id!, { missCount: 4 }));
+  await t.run((ctx) => ctx.db.patch(id!, { missCount: 4, missWarnedAt: 1 }));
   await runDays(t, s, 16, 30);
   expect(await warnings(t)).toEqual([]);
-  expect(await organizerNotes(t, s, "rotaSilent")).toEqual([]);
-  expect(await organizerNotes(t, s, "rotaSilenced")).toEqual([]);
+  expect(await organizerNotes(t, s, "rotaMissWarned")).toEqual([]);
+  expect(await organizerNotes(t, s, "rotaMissStopped")).toEqual([]);
   const p = await participant(t, id!);
   expect(p.silencedAt ?? null).toBeNull();
   expect(p.missCount).toBe(0);
+  expect(p.missWarnedAt).toBeNull();
+});
+
+// ---------------------------------------------------------------------------
+// Back on
+
+test("a day that started before the organizer turned messages back on isn't counted", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, [{ slot: 2 }]);
+  const [id] = s.participants;
+  await t.run((ctx) =>
+    ctx.db.patch(id!, { silencedAt: 1, missCount: 5, missWarnedAt: 1 }),
+  );
+  await tickAt(t, s, "2027-01-16T08:00"); // their juz' message is skipped
+  // Turned back on mid-day, the way «أعد الرسائل إليه» does.
+  await t.run((ctx) =>
+    ctx.db.patch(id!, {
+      silencedAt: null,
+      missCount: 0,
+      missWarnedAt: null,
+      resumedAt: dubai("2027-01-16T12:00"),
+    }),
+  );
+  await runDays(t, s, 17, 17); // closes the 16th, which started before
+  expect(await misses(t, id!)).toBe(0);
+  await runDays(t, s, 18, 18); // the 17th counts
+  expect(await misses(t, id!)).toBe(1);
 });
 
 // ---------------------------------------------------------------------------
@@ -506,7 +666,9 @@ async function warningPlan(t: T, window: boolean) {
       }),
     );
   }
-  await runDays(t, s, 16, 19);
+  for (const d of [16, 17, 18, 19]) {
+    await tickAt(t, s, `2027-01-${d}T08:00`);
+  }
   const row = await t.run(async (ctx) =>
     (await ctx.db.query("rotaOutbox").collect()).find(
       (r) => r.kind === "missWarning",

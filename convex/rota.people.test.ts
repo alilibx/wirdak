@@ -1084,7 +1084,12 @@ test("«أعد الرسائل إليه» turns a silenced reader's messages back
   const s = await setup(t);
   const silenced = participantId(await add(t, s));
   await t.run((ctx) =>
-    ctx.db.patch(silenced, { joinedAt: NOW, silencedAt: NOW, missCount: 5 }),
+    ctx.db.patch(silenced, {
+      joinedAt: NOW,
+      silencedAt: NOW,
+      missCount: 5,
+      missWarnedAt: NOW,
+    }),
   );
   const resume = (id: Id<"rotaParticipants">) =>
     t.mutation(api.rota.resumeMessages, {
@@ -1092,17 +1097,40 @@ test("«أعد الرسائل إليه» turns a silenced reader's messages back
       inviteCode: s.inviteCode,
       participantId: id,
     });
-  expect(await resume(silenced)).toEqual({ ok: true, changed: true });
+  expect(await resume(silenced)).toEqual({
+    ok: true,
+    changed: true,
+    stillStopped: false,
+  });
   expect(await t.run((ctx) => ctx.db.get(silenced))).toMatchObject({
     silencedAt: null,
     missCount: 0,
+    missWarnedAt: null,
+    resumedAt: expect.toSatisfy((at: number) => at >= NOW),
   });
   const view = await people(t, s);
   expect(view?.participants.find((p) => p.id === silenced)?.silenced).toBe(
     false,
   );
-  // Again, for someone not stopped: nothing to undo.
-  expect(await resume(silenced)).toEqual({ ok: true, changed: false });
+  // Again, for someone not stopped: nothing to undo, and nothing written.
+  await t.run((ctx) => ctx.db.patch(silenced, { missCount: 2 }));
+  expect(await resume(silenced)).toEqual({
+    ok: true,
+    changed: false,
+    stillStopped: false,
+  });
+  expect((await t.run((ctx) => ctx.db.get(silenced)))?.missCount).toBe(2);
+
+  // Someone who also sent «إيقاف» is told apart: the messages still don't reach them.
+  await t.run((ctx) =>
+    ctx.db.patch(silenced, { silencedAt: NOW, stoppedAt: NOW }),
+  );
+  expect(await resume(silenced)).toEqual({
+    ok: true,
+    changed: true,
+    stillStopped: true,
+  });
+  expect((await t.run((ctx) => ctx.db.get(silenced)))?.stoppedAt).toBe(NOW);
 
   await t.run((ctx) => ctx.db.patch(silenced, { removedAt: NOW }));
   expect(await resume(silenced)).toEqual({ error: "not_found" });

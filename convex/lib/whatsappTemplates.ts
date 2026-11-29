@@ -57,6 +57,8 @@ export const NOTE_TEMPLATES: Record<NoteKind, string | null> = {
   rotaSilent: null,
   rotaSilenced: null,
   rotaStopped: null,
+  rotaMissWarned: null,
+  rotaMissStopped: null,
   // An announcement of a new feature, which Meta would count as marketing.
   rotaEnabled: null,
   // Told in the app and by push only: a new template needs Meta's approval.
@@ -133,7 +135,7 @@ function noteParams(note: NoteTextInput, now: number): string[] {
       return [toWesternDigits(note.count ?? 0)];
     case "rotaJoinRequest":
       return [note.name ?? ""];
-    // no body values (`cheer`, `rotaSilent`, `rotaSilenced`, `rotaStopped`, `rotaEnabled` and `coOrganizerNow`
+    // no body values (`cheer`, the rota notes about a participant's messages, `rotaEnabled` and `coOrganizerNow`
     // never reach WhatsApp: `NOTE_TEMPLATES` is null for them)
     case "cheer":
     case "completed":
@@ -142,6 +144,8 @@ function noteParams(note: NoteTextInput, now: number): string[] {
     case "rotaSilent":
     case "rotaSilenced":
     case "rotaStopped":
+    case "rotaMissWarned":
+    case "rotaMissStopped":
     case "rotaEnabled":
     case "coOrganizerNow":
       return [];

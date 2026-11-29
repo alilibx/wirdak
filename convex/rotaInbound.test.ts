@@ -1592,11 +1592,15 @@ test("a reader back from «إيقاف» starts the miss count again", async () =
   const s = await setup(t, [{ slot: 1 }]);
   await startDay(t, s);
   const a = s.participants[0]!;
-  await t.run((ctx) => ctx.db.patch(a, { missCount: 3, stoppedAt: 2 }));
+  await t.run((ctx) =>
+    ctx.db.patch(a, { missCount: 3, missWarnedAt: 1, stoppedAt: 2 }),
+  );
   await send(t, phoneOf(0), joinText("ختمة", "JNC234"));
   expect(await participant(t, a)).toMatchObject({
     stoppedAt: null,
     missCount: 0,
+    missWarnedAt: null,
+    resumedAt: Date.now(),
   });
 });
 

@@ -391,12 +391,12 @@ test("notes about how people are doing reach co-organizers with People, never th
   const quiet = await participant(t, code, org, "خالد", null);
   const quieter = await participant(t, code, org, "منى", null);
   const leaving = await participant(t, code, org, "هدى", null);
-  // joined a while ago; one about to be warned, one about to be stopped
+  // joined a while ago; one about to be warned, one warned and about to be stopped
   await t.run(async (ctx) => {
-    for (const [who, missCount] of [
-      [quiet, 2],
-      [quieter, 4],
-      [leaving, 0],
+    for (const [who, missCount, missWarnedAt] of [
+      [quiet, 2, null],
+      [quieter, 4, MORNING - 86_400_000],
+      [leaving, 0, null],
     ] as const) {
       const row = await ctx.db
         .query("rotaParticipants")
@@ -407,6 +407,7 @@ test("notes about how people are doing reach co-organizers with People, never th
       await ctx.db.patch(row!._id, {
         joinedAt: MORNING - 7 * 86_400_000,
         missCount,
+        missWarnedAt,
       });
     }
   });
@@ -416,6 +417,16 @@ test("notes about how people are doing reach co-organizers with People, never th
   await t.mutation(internal.rotaDays.tick, { khatmaId: khatma._id });
   vi.setSystemTime(MORNING + 7 * 86_400_000);
   await t.mutation(internal.rotaDays.tick, { khatmaId: khatma._id });
+  // the first one's warning goes out
+  const warnings = await t.run(async (ctx) =>
+    (await ctx.db.query("rotaOutbox").collect()).filter(
+      (r) => r.kind === "missWarning",
+    ),
+  );
+  expect(warnings).toHaveLength(1);
+  await t.mutation(internal.rotaOutbox.markSent, {
+    outboxId: warnings[0]!._id,
+  });
   // someone not on the list asks to join, and a participant sends «إيقاف»
   await t.mutation(internal.rotaInbound.handle, {
     phone: "+971505559999",
@@ -430,8 +441,8 @@ test("notes about how people are doing reach co-organizers with People, never th
   });
 
   const ABOUT_PEOPLE = [
-    "rotaSilent",
-    "rotaSilenced",
+    "rotaMissWarned",
+    "rotaMissStopped",
     "rotaJoinRequest",
     "rotaStopped",
   ];

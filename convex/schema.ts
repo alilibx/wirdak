@@ -205,9 +205,12 @@ export default defineSchema({
       v.literal("rotaUnread"),
       v.literal("rotaSummary"),
       v.literal("rotaJoinRequest"),
+      // The old silence rule's notes (days without a reply), kept so stored ones still read.
       v.literal("rotaSilent"),
       v.literal("rotaSilenced"),
       v.literal("rotaStopped"),
+      v.literal("rotaMissWarned"),
+      v.literal("rotaMissStopped"),
       v.literal("rotaEnabled"),
       v.literal("coOrganizerNow"),
     ),
@@ -253,6 +256,17 @@ export default defineSchema({
     lastReplyAt: v.optional(nullableNumber),
     /** Reading days in a row that ended with a juz' of theirs unread. */
     missCount: v.optional(v.number()),
+    /**
+     * When a miss warning of this streak actually went out; null until one
+     * does. Nobody is stopped without one.
+     */
+    missWarnedAt: v.optional(nullableNumber),
+    /**
+     * When their messages last came back (an organizer's «أعد الرسائل إليه»,
+     * or their join message after «إيقاف»): a day that started before it isn't
+     * counted, since its juz' message never reached them.
+     */
+    resumedAt: v.optional(nullableNumber),
     /** The old silence rule's count of days without a reply: no longer read or written. */
     silentDays: v.optional(v.number()),
     /**

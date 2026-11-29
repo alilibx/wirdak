@@ -345,6 +345,9 @@ describe("PeoplePanel", () => {
     view.participants[1] = { ...shown, ...held([2]), silenced: true };
     view.rows[1] = slot(2, { ...shown, slots: 1, silenced: true });
     m.view = view;
+    m.fns.resumeMessages = vi
+      .fn()
+      .mockResolvedValue({ ok: true, changed: true, stillStopped: false });
     const user = userEvent.setup();
     render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
     expect(screen.getByText(t.rota.silencedMessages)).toBeInTheDocument();
@@ -361,6 +364,35 @@ describe("PeoplePanel", () => {
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("status")).toHaveTextContent(t.rota.resumed("منى"));
+  });
+
+  it("says the messages still don't reach someone who also stopped them with «إيقاف»", async () => {
+    const view = makeView();
+    view.participants[1] = {
+      ...shown,
+      ...held([2]),
+      silenced: true,
+      stopped: true,
+    };
+    m.view = view;
+    m.fns.resumeMessages = vi
+      .fn()
+      .mockResolvedValue({ ok: true, changed: true, stillStopped: true });
+    const user = userEvent.setup();
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    await user.click(screen.getByRole("button", { name: /منى/ }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /أعد الرسائل إليه/,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent(
+      t.rota.resumedStillStopped("منى"),
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent(
+      t.rota.resumed("منى"),
+    );
   });
 
   it("offers no «أعد الرسائل إليه» to someone whose messages weren't stopped", async () => {

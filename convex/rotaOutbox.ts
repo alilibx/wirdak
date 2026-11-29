@@ -8,6 +8,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { organizerRecipients } from "./lib/organizerRecipients";
 import { juzFor, partnersOf, readsFor } from "./lib/rota";
 import { lastRotaDay, targetDay, type RotaConfig } from "./lib/rotaPlace";
 import { encodePayload } from "./lib/rotaPayload";
@@ -37,6 +38,7 @@ import {
 import { getSetting, quietHours } from "./lib/settings";
 import { localDate, nextAwake } from "./lib/wakingTime";
 import { khatmaTitle, type TemplateMessage } from "./lib/whatsappTemplates";
+import { notify } from "./notes";
 import {
   isDev,
   isStaging,
@@ -588,6 +590,14 @@ export const plan = internalQuery({
       });
       if (waiting.length === 0) return null;
     }
+    // A warning about a count that has moved on since (read, resumed, or a
+    // newer warning) says nothing true any more.
+    if (
+      row.kind === "missWarning" &&
+      (participant.missCount ?? 0) !== row.miss?.count
+    ) {
+      return null;
+    }
     if (row.kind === "complete" && row.dayId !== null) {
       // A juz' marked not done since leaves the day incomplete.
       const day = await ctx.db.get(row.dayId);
@@ -642,7 +652,9 @@ export const plan = internalQuery({
  * Claims a row for sending: marks it sent and returns true. Returns false
  * (so the caller must not send) when it was already sent or skipped, or when
  * the participant is no longer reachable since `plan` (a «إيقاف» may land in
- * between); then the row is marked skipped.
+ * between); then the row is marked skipped. A miss warning going out is what
+ * lets the next miss stop the reader's messages (`missWarnedAt`), and the
+ * first of a streak tells the organizers.
  */
 export const markSent = internalMutation({
   args: { outboxId: v.id("rotaOutbox") },
@@ -650,14 +662,39 @@ export const markSent = internalMutation({
     const row = await ctx.db.get(args.outboxId);
     if (!row || row.sentAt !== null || row.skippedAt !== null) return false;
     const now = Date.now();
-    if (!reachable(await ctx.db.get(row.participantId))) {
+    const participant = await ctx.db.get(row.participantId);
+    if (!reachable(participant)) {
       await ctx.db.patch(args.outboxId, { skippedAt: now });
       return false;
     }
     await ctx.db.patch(args.outboxId, { sentAt: now });
+    if (row.kind === "missWarning") await warned(ctx, participant, row, now);
     return true;
   },
 });
+
+/** Records that a miss warning went out; the first of a streak tells the organizers. */
+async function warned(
+  ctx: MutationCtx,
+  participant: Participant,
+  row: Doc<"rotaOutbox">,
+  now: number,
+): Promise<void> {
+  const first = participant.missWarnedAt == null;
+  await ctx.db.patch(participant._id, { missWarnedAt: now });
+  const khatma = first ? await ctx.db.get(row.khatmaId) : null;
+  if (!khatma) return;
+  for (const r of await organizerRecipients(ctx, khatma, "people")) {
+    await notify(ctx, {
+      personId: r.personId,
+      khatmaId: khatma._id,
+      kind: "rotaMissWarned",
+      name: participant.name,
+      count: row.miss?.count ?? participant.missCount ?? 0,
+      whatsappOff: r.whatsappOff,
+    });
+  }
+}
 
 /** Marks a row skipped, unless it was already sent or skipped. */
 export const markSkipped = internalMutation({

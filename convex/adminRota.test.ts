@@ -658,11 +658,15 @@ test("an admin turns a reader's stopped messages back on, audited; one not stopp
   const args = { adminToken, khatmaId, participantId: readerId };
   const before = (await auditRows(t)).length;
 
+  await t.run((ctx) => ctx.db.patch(readerId, { missCount: 3 }));
   expect(await t.mutation(api.adminRota.resumeMessages, args)).toEqual({
     ok: true,
     changed: false,
+    stillStopped: false,
   });
   expect(await auditRows(t)).toHaveLength(before);
+  // Nothing is written for someone not stopped: the count stays.
+  expect((await t.run((ctx) => ctx.db.get(readerId)))?.missCount).toBe(3);
 
   await t.run((ctx) =>
     ctx.db.patch(readerId, { silencedAt: NOW, missCount: 5 }),
@@ -670,10 +674,13 @@ test("an admin turns a reader's stopped messages back on, audited; one not stopp
   expect(await t.mutation(api.adminRota.resumeMessages, args)).toEqual({
     ok: true,
     changed: true,
+    stillStopped: false,
   });
   expect(await t.run((ctx) => ctx.db.get(readerId))).toMatchObject({
     silencedAt: null,
     missCount: 0,
+    missWarnedAt: null,
+    resumedAt: expect.toSatisfy((at: number) => at >= NOW),
   });
   const rows = await auditRows(t);
   expect(rows).toHaveLength(before + 1);

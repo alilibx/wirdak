@@ -1012,24 +1012,37 @@ export async function renameParticipant(
 
 /**
  * Turns messages stopped after missed ajza' back on, and starts the count
- * again: the organizer decides, after hearing the reader out. `changed` is
- * false for someone whose messages weren't stopped that way.
+ * again: the organizer decides, after hearing the reader out. A day that
+ * started before now isn't counted (`resumedAt`): its juz' message never went
+ * to them. Changes nothing for someone whose messages weren't stopped that
+ * way (`changed` false). `stillStopped` says they sent «إيقاف» themselves, so
+ * nothing reaches them until they send the join message.
  */
 export async function resumeMessages(
   ctx: MutationCtx,
   khatma: Doc<"khatmas">,
   _rota: RotaConfig,
   args: { participantId: Id<"rotaParticipants"> },
-): Promise<{ ok: true; changed: boolean } | { error: "not_found" }> {
+): Promise<
+  { ok: true; changed: boolean; stillStopped: boolean } | { error: "not_found" }
+> {
   const participant = await activeParticipant(
     ctx,
     khatma._id,
     args.participantId,
   );
   if (!participant) return { error: "not_found" };
-  const changed = participant.silencedAt != null;
-  await ctx.db.patch(participant._id, { silencedAt: null, missCount: 0 });
-  return { ok: true, changed };
+  const stillStopped = participant.stoppedAt != null;
+  if (participant.silencedAt == null) {
+    return { ok: true, changed: false, stillStopped };
+  }
+  await ctx.db.patch(participant._id, {
+    silencedAt: null,
+    missCount: 0,
+    missWarnedAt: null,
+    resumedAt: Date.now(),
+  });
+  return { ok: true, changed: true, stillStopped };
 }
 
 // ---------------------------------------------------------------------------

@@ -357,6 +357,8 @@ describe("RotaSettingsPage", () => {
         "لا توقف",
       ]);
       expect(screen.getByText(t.rota.missStopHint)).toBeInTheDocument();
+      // Someone with more than one juz' is counted once per reading day.
+      expect(t.rota.missStopHint).toContain("كل يوم قراءة مرة واحدة");
     });
 
     it("keeps a count the picker doesn't offer, in order", () => {

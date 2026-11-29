@@ -350,10 +350,14 @@ async function sendReminders(
  * they read is what `readsFor` says at the end of the day, so a juz' given to
  * someone else is no longer the holder's, a shared juz' either reader finished
  * is done for both, and one the organizer marked is done. Someone who joined
- * after the day began, stopped their messages or was stopped already isn't
- * counted. With N the khatma's stop count, the reader is warned at N−2 and
- * N−1 (each from 1), the organizers are told at the first warning, and at N
- * the messages stop and the organizers are told. N = 0 counts nothing.
+ * or had their messages back after the day began (its juz' message never
+ * reached them), stopped their messages or was stopped already isn't counted.
+ *
+ * With N the khatma's stop count, each miss from N−2 (and from 1) queues a
+ * warning, and a miss at N or past it stops the messages, but only once a
+ * warning of this streak actually went out (`missWarnedAt`, set when one is
+ * sent, which also tells the organizers). Until then the warnings go on, each
+ * saying the next miss stops the messages. N = 0 counts nothing.
  */
 async function countMissedDay(
   ctx: MutationCtx,
@@ -368,7 +372,6 @@ async function countMissedDay(
     .withIndex("by_day_juz", (q) => q.eq("dayId", day._id))
     .collect();
   const readerIds = new Set(reads.flatMap(readersOf));
-  const firstWarning = stopAt - 2 >= 1 ? stopAt - 2 : stopAt - 1;
   for (const participantId of readerIds) {
     const p = await ctx.db.get(participantId);
     if (
@@ -376,28 +379,30 @@ async function countMissedDay(
       p.removedAt != null ||
       p.joinedAt == null ||
       p.joinedAt >= day.startedAt ||
+      (p.resumedAt != null && p.resumedAt >= day.startedAt) ||
       p.stoppedAt != null ||
       p.silencedAt != null
     ) {
       continue;
     }
     const before = p.missCount ?? 0;
+    const missed = reads.some((r) => readsFor(r, p._id) && r.doneAt === null);
     // Off: nothing builds up to stop them when it's turned on again.
-    if (stopAt === 0) {
-      if (before !== 0) await ctx.db.patch(p._id, { missCount: 0 });
+    if (stopAt === 0 || !missed) {
+      if (before !== 0 || p.missWarnedAt != null) {
+        await ctx.db.patch(p._id, { missCount: 0, missWarnedAt: null });
+      }
       continue;
     }
-    const missed = reads.some((r) => readsFor(r, p._id) && r.doneAt === null);
-    const missCount = missed ? before + 1 : 0;
-    if (missCount !== before) await ctx.db.patch(p._id, { missCount });
-    if (!missed) continue;
-    if (missCount >= stopAt) {
+    const missCount = before + 1;
+    await ctx.db.patch(p._id, { missCount });
+    if (missCount >= stopAt && p.missWarnedAt != null) {
       await ctx.db.patch(p._id, { silencedAt: now });
       for (const r of await organizerRecipients(ctx, khatma, "people")) {
         await notify(ctx, {
           personId: r.personId,
           khatmaId: khatma._id,
-          kind: "rotaSilenced",
+          kind: "rotaMissStopped",
           name: p.name,
           count: missCount,
           whatsappOff: r.whatsappOff,
@@ -406,6 +411,7 @@ async function countMissedDay(
       continue;
     }
     if (missCount < stopAt - 2) continue;
+    // Past N with no warning sent yet, the next miss is the one that stops.
     await enqueue(ctx, {
       khatmaId: khatma._id,
       participantId: p._id,
@@ -413,20 +419,8 @@ async function countMissedDay(
       kind: "missWarning",
       juz: [],
       number: day.number,
-      miss: { count: missCount, stopAt },
+      miss: { count: missCount, stopAt: Math.max(stopAt, missCount + 1) },
     });
-    if (missCount === firstWarning) {
-      for (const r of await organizerRecipients(ctx, khatma, "people")) {
-        await notify(ctx, {
-          personId: r.personId,
-          khatmaId: khatma._id,
-          kind: "rotaSilent",
-          name: p.name,
-          count: missCount,
-          whatsappOff: r.whatsappOff,
-        });
-      }
-    }
   }
 }
 

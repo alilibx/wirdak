@@ -240,19 +240,24 @@ function PersonSheet({
         {person.silenced && (
           <Button
             disabled={busy}
-            onClick={() =>
+            onClick={() => {
+              // Whether they also sent «إيقاف»: then the messages aren't back.
+              let stillStopped = false;
               void run(
-                () => resumeMessages({ ...args, participantId: person.id }),
+                async () => {
+                  const result = await resumeMessages({
+                    ...args,
+                    participantId: person.id,
+                  });
+                  if ("ok" in result) stillStopped = result.stillStopped;
+                  return result;
+                },
                 () => {
-                  onResumed(
-                    person.isMe
-                      ? t.rota.resumedMe
-                      : t.rota.resumed(person.name),
-                  );
+                  onResumed(resumedText(person, stillStopped));
                   onClose();
                 },
-              )
-            }
+              );
+            }}
           >
             <span>
               <span className="block">
@@ -364,6 +369,19 @@ function PersonSheet({
       <ErrorLine error={error} />
     </Sheet>
   );
+}
+
+/** What «أعد الرسائل إليه» did, to say on the People screen. */
+function resumedText(
+  person: { isMe: boolean; name: string },
+  stillStopped: boolean,
+): string {
+  if (stillStopped) {
+    return person.isMe
+      ? t.rota.resumedStillStoppedMe
+      : t.rota.resumedStillStopped(person.name);
+  }
+  return person.isMe ? t.rota.resumedMe : t.rota.resumed(person.name);
 }
 
 /**

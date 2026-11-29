@@ -480,9 +480,9 @@ async function join(
     stoppedAt: null,
     personId: joined.personId,
     // Days they had stopped the messages weren't misses, so back from «إيقاف»
-    // they start the count again.
+    // they start the count again, from a day that starts after now.
     ...(participant.stoppedAt != null && !isSilenced(participant)
-      ? { missCount: 0 }
+      ? { missCount: 0, missWarnedAt: null, resumedAt: args.now }
       : {}),
   });
   if (participant.joinedAt == null) {

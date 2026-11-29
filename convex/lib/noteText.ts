@@ -1,3 +1,4 @@
+import { counted, type CountForms } from "./arabicCount";
 import { toWesternDigits } from "./digits";
 
 /**
@@ -21,6 +22,8 @@ export const NOTE_KINDS = [
   "rotaSilent",
   "rotaSilenced",
   "rotaStopped",
+  "rotaMissWarned",
+  "rotaMissStopped",
   "rotaEnabled",
   "coOrganizerNow",
 ] as const;
@@ -51,6 +54,8 @@ const dayMonthFormat = new Intl.DateTimeFormat("ar", {
   day: "numeric",
   month: "long",
 });
+
+const DAYS: CountForms = { few: "أيام", many: "يوماً", other: "يوم" };
 
 /** Who shares each juz' with the reader, by juz'. */
 export type JuzPartners = ReadonlyMap<number, string>;
@@ -176,13 +181,16 @@ export function noteText(n: NoteTextInput, now: number = Date.now()): string {
       return `ختمة اليوم: ${toWesternDigits(n.count ?? 0)} من 30 جزءاً تمّت.`;
     case "rotaJoinRequest":
       return `طلب انضمام من ${n.name ?? ""}.`;
-    // `count` is the ajza' missed in a row: at the reader's first warning, and when it stopped them.
+    // The old silence rule's notes: `count` is days without a reply.
     case "rotaSilent":
-      return `لم يقرأ ${n.name ?? ""} ${missedInRow(n.count ?? 1)}.`;
+      return `لم يردّ ${n.name ?? ""} منذ ${counted(n.count ?? 0, DAYS)}.`;
     case "rotaSilenced":
-      return n.count === null
-        ? `أوقفنا رسائل الختمة إلى ${n.name ?? ""}.`
-        : `أوقفنا رسائل الختمة إلى ${n.name ?? ""} لأنه لم يقرأ ${missedInRow(n.count)}.`;
+      return `أوقفنا رسائل الختمة إلى ${n.name ?? ""} لأنه لم يردّ منذ مدة.`;
+    // `count` is the ajza' missed in a row: at the first warning that went out, and at the stop.
+    case "rotaMissWarned":
+      return `لم يقرأ ${n.name ?? ""} ${missedInRow(n.count ?? 1)}، وأرسلنا إليه تنبيهاً.`;
+    case "rotaMissStopped":
+      return `أوقفنا رسائل الختمة إلى ${n.name ?? ""} لأنه لم يقرأ ${missedInRow(n.count ?? 1)}.`;
     case "rotaStopped":
       return `أوقف ${n.name ?? ""} رسائل الختمة.`;
     case "coOrganizerNow":
