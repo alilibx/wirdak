@@ -859,7 +859,11 @@ export const deliver = internalAction({
         delivered = await sendWhatsAppTemplate(phone, fallback);
       }
     } else if (message.buttons) {
-      delivered = await sendWhatsAppButtons(phone, message.text, message.buttons);
+      delivered = await sendWhatsAppButtons(
+        phone,
+        message.text,
+        message.buttons,
+      );
     } else {
       delivered = await sendWhatsAppText(phone, message.text);
     }
