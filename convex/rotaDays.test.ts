@@ -707,23 +707,18 @@ test("both readers get the reminder while the juz' isn't done, and neither once 
   expect(await outboxRows(t, "reminder")).toHaveLength(2);
 });
 
-test("a partner who never replies is still silenced after rotaSilenceStopDays", async () => {
+test("a shared juz' left unread stops both readers' messages at the stop count", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);
   const { first, second } = await sharedSlot(t, s);
   await t.run(async (ctx) => {
     await ctx.db.insert("settings", {
-      key: "rotaSilenceNoticeDays",
-      value: 1,
-      updatedAt: 0,
-    });
-    await ctx.db.insert("settings", {
-      key: "rotaSilenceStopDays",
+      key: "rotaMissStopCount",
       value: 2,
       updatedAt: 0,
     });
   });
-  // The first reader answers every day; the partner never does.
+  // The first reader answers every day without reading; neither finishes it.
   for (const d of ["16", "17", "18"]) {
     await tickAt(t, s, `2027-01-${d}T08:00`);
     await t.run((ctx) => ctx.db.patch(first, { lastReplyAt: Date.now() }));
@@ -732,10 +727,10 @@ test("a partner who never replies is still silenced after rotaSilenceStopDays", 
     first: (await ctx.db.get(first))!,
     second: (await ctx.db.get(second))!,
   }));
-  expect(after.first.silencedAt ?? null).toBeNull();
+  expect(after.first.silencedAt).toBe(dubai("2027-01-18T08:00"));
   expect(after.second.silencedAt).toBe(dubai("2027-01-18T08:00"));
   const silenced = (await notes(t, s)).filter((n) => n.kind === "rotaSilenced");
-  expect(silenced.map((n) => n.name)).toEqual(["الثاني"]);
+  expect(silenced.map((n) => n.name).sort()).toEqual(["الأول", "الثاني"]);
 });
 
 test("both readers of a shared slot get the cycle note", async () => {

@@ -57,6 +57,14 @@ export async function lateTapOf(
   return rota.lateTapMs ?? (await getSetting(ctx, "rotaLateTapMs"));
 }
 
+/** How many reading days in a row with a juz' unread stop a reader's messages here; 0 is never. */
+export async function missStopOf(
+  ctx: QueryCtx,
+  rota: RotaConfig,
+): Promise<number> {
+  return rota.missStopCount ?? (await getSetting(ctx, "rotaMissStopCount"));
+}
+
 /**
  * The first date a khatma's first day may start: tomorrow while it is still
  * being set up or was started today, when `startsNextDay` asks for that. A

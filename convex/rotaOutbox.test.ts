@@ -836,6 +836,7 @@ test("sendSample sends every rota template, only on dev or staging", async () =>
     "[wirdak_rota_covered_v2",
     "[wirdak_rota_complete",
     "[wirdak_rota_cycle",
+    "[wirdak_rota_miss_warning",
   ]);
   vi.stubEnv("WIRDAK_ENV", "prod");
   await expect(

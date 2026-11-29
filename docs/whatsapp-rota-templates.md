@@ -33,6 +33,9 @@ All have header `{{1}}` and quick-reply buttons only.
 | `wirdak_rota_covered_v2` | `تحديث على قراءتك: سُجِّلت اليوم قراءة {{1}} باسم قارئ آخر في هذه الختمة.` | `الجزء 26` | none |
 | `wirdak_rota_complete` | `تحديث على الختمة: اكتملت قراءة الأجزاء الثلاثين في الختمة {{1}} لهذا اليوم.` | `30` | «دعاء الختم» |
 | `wirdak_rota_cycle` | `تحديث على قراءتك: أكملت ثلاثين جزءاً في ثلاثين ختمة، أي القرآن كاملاً.` | none | none |
+| `wirdak_rota_miss_warning` (pending, 2026-11-30) | `تحديث على قراءتك: لم تُسجَّل لك قراءة آخر {{1}} في هذه الختمة، وتتوقف رسائلها إليك عند {{2}} دون قراءة.` | `3 مرات`, `5 مرات متتالية` | none |
+
+`wirdak_rota_miss_warning` warns a reader whose juz' went unread on several reading days in a row, at two and at one before the khatma's stop count (5 unless the organizer chose another). Its parameters carry their nouns, so the count agrees whatever it is: `{{1}}` is `مرة`, `مرتين`, `3 مرات` or `11 مرة`, and `{{2}}` is `مرتين متتاليتين`, `5 مرات متتالية` or `14 مرة متتالية`. Inside the 24-hour window the warning goes as free-form text with the same body, except the last one, which ends «وتتوقف رسائلها إليك إن لم تُسجَّل قراءتك القادمة.» Until Meta approves the template, a warning outside the window is dropped. Once it's approved as UTILITY, an admin turns on `rotaMissWarningTemplateOn` (admin settings, «الأجزاء غير المقروءة») and the template sends, with no deploy.
 
 The juz' text is `الجزء 26` for one juz', `الجزآن 5 و6` for two and `الأجزاء 3، 5 و6` for three or more. It is the subject of `wirdak_rota_juz_v2` and `wirdak_rota_juz_dated` only. Everywhere else it follows the noun «قراءة» (the singular feminine subject, so the verb never has to agree with a plural), so it is genitive: the same except `الجزأين 5 و6` for two. This applies to `wirdak_rota_unread` too.
 
@@ -49,4 +52,4 @@ Header `{{1}}` and one URL button, «افتح الختمة», to `https://wirdak
 | `wirdak_rota_summary_v2` (pending, 2026-11-09) | `تحديث على الختمة التي تنظّمها: تمّت قراءة {{1}} من 30 جزءاً اليوم.` | `24` |
 | `wirdak_rota_join_request` | `تحديث على الختمة التي تنظّمها: وصل من {{1}} طلب انضمام جديد.` | `أحمد` |
 
-The organizer notes `rotaSilent`, `rotaSilenced` and `rotaStopped`, and `rotaEnabled` (the note that tells someone rotating khatmas are on for them, an announcement Meta would read as marketing), have no template: in-app and push only.
+The organizer notes `rotaSilent` (a reader's first miss warning: «لم يقرأ فلان 3 أجزاء متتالية.»), `rotaSilenced` (their messages stopped: «أوقفنا رسائل الختمة إلى فلان لأنه لم يقرأ 5 أجزاء متتالية.») and `rotaStopped`, and `rotaEnabled` (the note that tells someone rotating khatmas are on for them, an announcement Meta would read as marketing), have no template: in-app and push only.

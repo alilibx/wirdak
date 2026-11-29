@@ -11,6 +11,7 @@ import { isArchived } from "../khatma";
 import {
   isDate,
   isReadingDate,
+  isValidMissStop,
   isValidReadingDays,
   MAX_LATE_TAP_MS,
   messageTimesError,
@@ -47,6 +48,11 @@ export type SettingsView = {
   quiet: { startHour: number; endHour: number };
   /** The khatma's own late-tap window, or null for the admin's default. */
   lateTap: { override: number | null; defaultMs: number };
+  /**
+   * The khatma's own count of missed days in a row that stops a reader's
+   * messages (0 for never), or null for the admin's default.
+   */
+  missStop: { override: number | null; defaultCount: number };
   cheer: CheerSetting;
   /** An archived khatma can no longer be changed. */
   archived: boolean;
@@ -100,6 +106,10 @@ export async function settings(
       override: rota.lateTapMs ?? null,
       defaultMs: await getSetting(ctx, "rotaLateTapMs"),
     },
+    missStop: {
+      override: rota.missStopCount ?? null,
+      defaultCount: await getSetting(ctx, "rotaMissStopCount"),
+    },
     cheer: await cheerSetting(ctx, khatma),
     archived: isArchived(khatma),
   };
@@ -118,6 +128,8 @@ export async function update(
     messages?: RotaMessages;
     /** The khatma's own late-tap window; null goes back to the admin's default. */
     lateTapMs?: number | null;
+    /** The khatma's own stop count (2 to 30, or 0 for never); null goes back to the admin's default. */
+    missStopCount?: number | null;
     /** The khatma's own cheer settings; null goes back to the admin's defaults. */
     cheer?: CheerConfig | null;
   },
@@ -131,7 +143,8 @@ export async function update(
         | "invalid_times"
         | "invalid_zone"
         | "invalid_name"
-        | "invalid_cheer";
+        | "invalid_cheer"
+        | "invalid_miss_stop";
     }
 > {
   // A rota khatma always has a name, as at creation.
@@ -139,6 +152,9 @@ export async function update(
   if (name === null) return { error: "invalid_name" };
   if (args.cheer && !isValidCheer(args.cheer)) {
     return { error: "invalid_cheer" };
+  }
+  if (args.missStopCount != null && !isValidMissStop(args.missStopCount)) {
+    return { error: "invalid_miss_stop" };
   }
   if (args.days !== undefined && !isValidReadingDays(args.days)) {
     return { error: "invalid_days" };
@@ -220,8 +236,10 @@ export async function update(
     return { error: "invalid_times" };
   }
 
-  const { lateTapMs: keptLateTap, ...kept } = rota;
+  const { lateTapMs: keptLateTap, missStopCount: keptMissStop, ...kept } = rota;
   const lateTapMs = args.lateTapMs === undefined ? keptLateTap : args.lateTapMs;
+  const missStopCount =
+    args.missStopCount === undefined ? keptMissStop : args.missStopCount;
   await ctx.db.patch(khatma._id, {
     ...(name !== undefined ? nameFields(name) : {}),
     ...(args.cheer !== undefined ? { cheer: args.cheer ?? undefined } : {}),
@@ -233,6 +251,7 @@ export async function update(
       timeZone,
       messages: args.messages ?? rota.messages,
       ...(lateTapMs != null ? { lateTapMs } : {}),
+      ...(missStopCount != null ? { missStopCount } : {}),
     },
   });
 

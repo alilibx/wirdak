@@ -76,7 +76,7 @@ export function ShareJoinLink({
 }
 
 /**
- * Where someone stands with WhatsApp: joined (green), stopped it, or had it stopped for silence
+ * Where someone stands with WhatsApp: joined (green), stopped it, or had it stopped after missed ajza'
  * (neutral), or not joined yet, which links to sending them the join message again.
  */
 export function JoinChip({

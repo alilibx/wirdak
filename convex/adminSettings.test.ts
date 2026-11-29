@@ -282,3 +282,38 @@ test("the public query shows only the five public settings", async () => {
     rotaStartNextDay: true,
   });
 });
+
+test("the miss stop count takes 0 or 2 to 30, and a stored row of a removed setting is ignored", async () => {
+  const t = convexTest(schema, modules);
+  await signedInAdmin(t);
+  // The silence rule's settings are gone, but a production row may outlive them.
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "rotaSilenceStopDays",
+      value: 7,
+      updatedAt: 0,
+    }),
+  );
+  const set = (value: unknown) =>
+    t.mutation(api.adminSettings.set, {
+      adminToken: "ali",
+      key: "rotaMissStopCount",
+      value,
+    });
+  expect(await set(1)).toEqual({ error: "out_of_range" });
+  expect(await set(31)).toEqual({ error: "out_of_range" });
+  expect(await set(0)).toEqual({ ok: true });
+  expect(await set(7)).toEqual({ ok: true });
+  expect(await t.run((ctx) => getSetting(ctx, "rotaMissStopCount"))).toBe(7);
+
+  const listed = await t.query(api.adminSettings.list, { adminToken: "ali" });
+  expect(listed.map((s) => s.key)).not.toContain("rotaSilenceStopDays");
+  expect(listed.find((s) => s.key === "rotaMissStopCount")).toMatchObject({
+    value: 7,
+    defaultValue: 5,
+    isDefault: false,
+  });
+  expect(
+    listed.find((s) => s.key === "rotaMissWarningTemplateOn"),
+  ).toMatchObject({ value: false, isDefault: true });
+});

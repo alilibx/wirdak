@@ -18,6 +18,7 @@ import {
   manyKhatmasText,
   notOnListText,
   notYetText,
+  silencedText,
   stopText,
   thanksText,
   unknownJoinText,
@@ -1466,14 +1467,12 @@ test("a joined member's code-shaped text is left for the relay, not answered wit
   expect(sent.map((m) => m.body)).toEqual([NO_MATCH_REPLY]);
 });
 
-test("every message opens the window and counts as a reply", async () => {
+test("every message opens the window and counts as a reply, which leaves the miss count alone", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t, [{ slot: 1 }]);
   const day = await startDay(t, s);
   const a = s.participants[0]!;
-  await t.run((ctx) =>
-    ctx.db.patch(a, { silentDays: 6, silencedAt: 3, lastReplyAt: 2 }),
-  );
+  await t.run((ctx) => ctx.db.patch(a, { missCount: 3, lastReplyAt: 2 }));
 
   await send(t, phoneOf(0), "السلام عليكم");
   expect(await t.run((ctx) => ctx.db.query("waContacts").collect())).toEqual([
@@ -1484,20 +1483,149 @@ test("every message opens the window and counts as a reply", async () => {
   ]);
   expect(await participant(t, a)).toMatchObject({
     lastReplyAt: Date.now(),
-    silentDays: 0,
-    silencedAt: null,
+    missCount: 3,
   });
 
   // a button tap too, and the window moves forward
   vi.setSystemTime(dubai("2027-01-16T10:00"));
-  await t.run((ctx) => ctx.db.patch(a, { silentDays: 2 }));
   await send(t, phoneOf(0), "ليس بعد", { payload: tap("notYet", day._id, a) });
   const contacts = await t.run((ctx) => ctx.db.query("waContacts").collect());
   expect(contacts.map((c) => c.lastInboundAt)).toEqual([Date.now()]);
   expect(await participant(t, a)).toMatchObject({
     lastReplyAt: Date.now(),
-    silentDays: 0,
+    missCount: 3,
   });
+});
+
+// ---------------------------------------------------------------------------
+// A reader whose messages stopped after missed ajza'
+
+/** The first reader, joined, with their messages stopped after 5 missed ajza'. */
+async function silencedReader(t: T) {
+  const s = await setup(t, [{ slot: 1 }]);
+  const day = await startDay(t, s);
+  const a = s.participants[0]!;
+  await t.run((ctx) => ctx.db.patch(a, { missCount: 5, silencedAt: 3 }));
+  return { s, day, a };
+}
+
+const silencedReply = `*ختمة*\n${silencedText}`;
+
+test("a silenced reader's message says their messages are stopped, and turns nothing back on", async () => {
+  const t = convexTest(schema, modules);
+  const { a } = await silencedReader(t);
+  await send(t, phoneOf(0), "السلام عليكم");
+  expect(sent.map((m) => m.body)).toEqual([silencedReply]);
+  expect(await participant(t, a)).toMatchObject({
+    silencedAt: 3,
+    missCount: 5,
+    lastReplyAt: Date.now(),
+  });
+});
+
+test("a silenced reader's «أتممت» tap still records the read, and says they're stopped", async () => {
+  const t = convexTest(schema, modules);
+  const { day, a } = await silencedReader(t);
+  await send(t, phoneOf(0), "أتممت", { payload: tap("done", day._id, a) });
+  const reads = await readsOf(t, day._id);
+  expect(reads.find((r) => r.juz === 1)).toMatchObject({ doneById: a });
+  expect(sent.map((m) => m.body)).toEqual([
+    `*ختمة*\n${thanksText(1)}`,
+    silencedReply,
+  ]);
+  expect(await participant(t, a)).toMatchObject({
+    silencedAt: 3,
+    missCount: 5,
+  });
+});
+
+test("a silenced reader's «ليس بعد» tap changes nothing and says they're stopped", async () => {
+  const t = convexTest(schema, modules);
+  const { day, a } = await silencedReader(t);
+  await send(t, phoneOf(0), "ليس بعد", { payload: tap("notYet", day._id, a) });
+  const reads = await readsOf(t, day._id);
+  expect(reads.find((r) => r.juz === 1)?.notYetAt ?? null).toBeNull();
+  expect(sent.map((m) => m.body)).toEqual([silencedReply]);
+});
+
+test("a silenced reader's typed «تم» records the read; «ليس بعد» doesn't", async () => {
+  const t = convexTest(schema, modules);
+  const { day } = await silencedReader(t);
+  await send(t, phoneOf(0), "ليس بعد");
+  expect(sent.map((m) => m.body)).toEqual([silencedReply]);
+  expect(
+    (await readsOf(t, day._id)).find((r) => r.juz === 1)?.notYetAt ?? null,
+  ).toBeNull();
+
+  sent = [];
+  await send(t, phoneOf(0), "تم");
+  expect(sent.map((m) => m.body)).toEqual([
+    `*ختمة*\n${thanksText(1)}`,
+    silencedReply,
+  ]);
+  expect(
+    (await readsOf(t, day._id)).find((r) => r.juz === 1)?.doneAt,
+  ).not.toBeNull();
+
+  // Nothing left to read: just that they're stopped.
+  sent = [];
+  await send(t, phoneOf(0), "تم");
+  expect(sent.map((m) => m.body)).toEqual([silencedReply]);
+});
+
+test("a silenced reader's join message says they're stopped and doesn't welcome them back", async () => {
+  const t = convexTest(schema, modules);
+  const { a } = await silencedReader(t);
+  await t.run((ctx) => ctx.db.patch(a, { stoppedAt: 2 }));
+  await send(t, phoneOf(0), joinText("ختمة", "JNC234"));
+  expect(sent.map((m) => m.body)).toEqual([silencedReply]);
+  // The join message still undoes «إيقاف».
+  expect(await participant(t, a)).toMatchObject({
+    stoppedAt: null,
+    silencedAt: 3,
+    missCount: 5,
+  });
+});
+
+test("a reader back from «إيقاف» starts the miss count again", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, [{ slot: 1 }]);
+  await startDay(t, s);
+  const a = s.participants[0]!;
+  await t.run((ctx) => ctx.db.patch(a, { missCount: 3, stoppedAt: 2 }));
+  await send(t, phoneOf(0), joinText("ختمة", "JNC234"));
+  expect(await participant(t, a)).toMatchObject({
+    stoppedAt: null,
+    missCount: 0,
+  });
+});
+
+test("«إيقاف» from a silenced reader still stops their messages", async () => {
+  const t = convexTest(schema, modules);
+  const { a } = await silencedReader(t);
+  await send(t, phoneOf(0), "إيقاف");
+  expect(sent.map((m) => m.body)).toEqual([stopText]);
+  expect((await participant(t, a)).stoppedAt).toBe(Date.now());
+});
+
+test("a reader silenced in one khatma still answers another as usual", async () => {
+  const t = convexTest(schema, modules);
+  const first = await setup(t, [{ slot: 1 }], { name: "الأولى" });
+  const second = await setup(t, [{ slot: 2 }], {
+    name: "الثانية",
+    joinCode: "JNC567",
+    organizerId: first.personId,
+  });
+  await startDay(t, first);
+  const day = await startDay(t, second);
+  await t.run((ctx) => ctx.db.patch(first.participants[0]!, { silencedAt: 3 }));
+  await send(t, phoneOf(0), "ليس بعد");
+  expect(sent.map((m) => m.body)).toEqual([
+    `*الثانية*\n${notYetText("4 عصراً")}`,
+  ]);
+  expect((await readsOf(t, day._id)).find((r) => r.juz === 2)?.notYetAt).toBe(
+    Date.now(),
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1622,13 +1750,14 @@ test("media from a rota phone counts as a reply and gets no answer", async () =>
   const s = await setup(t, [{ slot: 1 }]);
   const a = s.participants[0]!;
   await t.run((ctx) =>
-    ctx.db.patch(a, { silentDays: 4, silencedAt: 3, lastReplyAt: 2 }),
+    ctx.db.patch(a, { missCount: 4, silencedAt: 3, lastReplyAt: 2 }),
   );
   await send(t, phoneOf(0), "", { media: true });
+  // A reply never turns messages stopped after missed ajza' back on.
   expect(await participant(t, a)).toMatchObject({
     lastReplyAt: Date.now(),
-    silentDays: 0,
-    silencedAt: null,
+    missCount: 4,
+    silencedAt: 3,
   });
   expect(await t.run((ctx) => ctx.db.query("waContacts").collect())).toEqual([
     expect.objectContaining({

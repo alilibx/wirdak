@@ -1079,6 +1079,68 @@ test("people shows who joined, stopped or was silenced, with the phone the organ
   });
 });
 
+test("«أعد الرسائل إليه» turns a silenced reader's messages back on and starts the count again", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const silenced = participantId(await add(t, s));
+  await t.run((ctx) =>
+    ctx.db.patch(silenced, { joinedAt: NOW, silencedAt: NOW, missCount: 5 }),
+  );
+  const resume = (id: Id<"rotaParticipants">) =>
+    t.mutation(api.rota.resumeMessages, {
+      sessionToken: s.token,
+      inviteCode: s.inviteCode,
+      participantId: id,
+    });
+  expect(await resume(silenced)).toEqual({ ok: true, changed: true });
+  expect(await t.run((ctx) => ctx.db.get(silenced))).toMatchObject({
+    silencedAt: null,
+    missCount: 0,
+  });
+  const view = await people(t, s);
+  expect(view?.participants.find((p) => p.id === silenced)?.silenced).toBe(
+    false,
+  );
+  // Again, for someone not stopped: nothing to undo.
+  expect(await resume(silenced)).toEqual({ ok: true, changed: false });
+
+  await t.run((ctx) => ctx.db.patch(silenced, { removedAt: NOW }));
+  expect(await resume(silenced)).toEqual({ error: "not_found" });
+});
+
+test("only an organizer with People turns messages back on, and not on an archived khatma", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const silenced = participantId(await add(t, s));
+  await t.run((ctx) => ctx.db.patch(silenced, { silencedAt: NOW }));
+  const stranger = await person(t);
+  await expect(
+    t.mutation(api.rota.resumeMessages, {
+      sessionToken: stranger.token,
+      inviteCode: s.inviteCode,
+      participantId: silenced,
+    }),
+  ).rejects.toThrow();
+  expect((await t.run((ctx) => ctx.db.get(silenced)))?.silencedAt).toBe(NOW);
+
+  const khatma = await t.run((ctx) =>
+    ctx.db
+      .query("khatmas")
+      .withIndex("by_inviteCode", (q) => q.eq("inviteCode", s.inviteCode))
+      .unique(),
+  );
+  await t.run((ctx) =>
+    ctx.db.patch(khatma!._id, { rota: { ...khatma!.rota!, archivedAt: 1 } }),
+  );
+  await expect(
+    t.mutation(api.rota.resumeMessages, {
+      sessionToken: s.token,
+      inviteCode: s.inviteCode,
+      participantId: silenced,
+    }),
+  ).rejects.toThrow(/archived/);
+});
+
 test("people lists the open join requests, oldest first, with the number masked", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);

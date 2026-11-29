@@ -340,6 +340,57 @@ describe("PeoplePanel", () => {
     ).toBeInTheDocument();
   });
 
+  it("turns a silenced person's messages back on from their sheet, and says so", async () => {
+    const view = makeView();
+    view.participants[1] = { ...shown, ...held([2]), silenced: true };
+    view.rows[1] = slot(2, { ...shown, slots: 1, silenced: true });
+    m.view = view;
+    const user = userEvent.setup();
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    expect(screen.getByText(t.rota.silencedMessages)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /منى/ }));
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByText(t.rota.resumeHint)).toBeInTheDocument();
+    await user.click(
+      within(sheet).getByRole("button", { name: /أعد الرسائل إليه/ }),
+    );
+    expect(m.fns.resumeMessages).toHaveBeenCalledWith({
+      sessionToken: "tok",
+      inviteCode: "CODE",
+      participantId: "p2",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent(t.rota.resumed("منى"));
+  });
+
+  it("offers no «أعد الرسائل إليه» to someone whose messages weren't stopped", async () => {
+    const user = userEvent.setup();
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    await user.click(screen.getByRole("button", { name: /منى/ }));
+    expect(
+      within(screen.getByRole("dialog")).queryByText(t.rota.resumeMessages),
+    ).toBeNull();
+  });
+
+  it("says why turning messages back on was refused", async () => {
+    const view = makeView();
+    view.participants[1] = { ...shown, ...held([2]), silenced: true };
+    m.view = view;
+    m.fns.resumeMessages = vi.fn().mockResolvedValue({ error: "not_found" });
+    const user = userEvent.setup();
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    await user.click(screen.getByRole("button", { name: /منى/ }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: /أعد الرسائل إليه/,
+      }),
+    );
+    expect(
+      await screen.findByText(t.rota.peopleErrors.not_found ?? ""),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("renames a person from their sheet", async () => {
     const user = userEvent.setup();
     render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);

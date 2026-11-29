@@ -125,7 +125,7 @@ type PersonState = {
   joined: boolean;
   /** They sent «إيقاف». */
   stopped: boolean;
-  /** Wirdak stopped messaging them after days without a reply. */
+  /** Wirdak stopped messaging them after missed ajza' in a row, until an organizer turns it back on. */
   silenced: boolean;
   /** They run the khatma, so nobody can take them out of it. */
   isOrganizer: boolean;
@@ -1008,6 +1008,28 @@ export async function renameParticipant(
   if (name === null) return { error: "bad_name" };
   await setParticipantName(ctx, khatma, participant, name, actor);
   return { ok: true };
+}
+
+/**
+ * Turns messages stopped after missed ajza' back on, and starts the count
+ * again: the organizer decides, after hearing the reader out. `changed` is
+ * false for someone whose messages weren't stopped that way.
+ */
+export async function resumeMessages(
+  ctx: MutationCtx,
+  khatma: Doc<"khatmas">,
+  _rota: RotaConfig,
+  args: { participantId: Id<"rotaParticipants"> },
+): Promise<{ ok: true; changed: boolean } | { error: "not_found" }> {
+  const participant = await activeParticipant(
+    ctx,
+    khatma._id,
+    args.participantId,
+  );
+  if (!participant) return { error: "not_found" };
+  const changed = participant.silencedAt != null;
+  await ctx.db.patch(participant._id, { silencedAt: null, missCount: 0 });
+  return { ok: true, changed };
 }
 
 // ---------------------------------------------------------------------------

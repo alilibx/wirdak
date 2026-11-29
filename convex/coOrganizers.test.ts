@@ -697,7 +697,7 @@ test("a co-organizer named before signing in marks their own juz' as their reply
       lastUsedAt: NOW,
     });
     await linkCoOrganizerRoles(ctx, (await ctx.db.get(personId))!);
-    await ctx.db.patch(participantId, { joinedAt: NOW - 1000, silentDays: 2 });
+    await ctx.db.patch(participantId, { joinedAt: NOW - 1000 });
   });
   await t.mutation(api.rota.finishSetup, {
     sessionToken: org.token,
@@ -717,7 +717,6 @@ test("a co-organizer named before signing in marks their own juz' as their reply
   ).toMatchObject({ ok: true });
 
   const row = await t.run((ctx) => ctx.db.get(participantId));
-  expect(row?.silentDays).toBe(0);
   expect(row?.lastReplyAt).toBeGreaterThanOrEqual(before);
 });
 

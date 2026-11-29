@@ -652,6 +652,60 @@ test("an admin's rename is audited, and a refused one isn't", async () => {
   expect(row?.name).toBe("أبو خالد");
 });
 
+test("an admin turns a reader's stopped messages back on, audited; one not stopped writes no audit", async () => {
+  const t = convexTest(schema, modules);
+  const { khatmaId, readerId } = await running(t);
+  const args = { adminToken, khatmaId, participantId: readerId };
+  const before = (await auditRows(t)).length;
+
+  expect(await t.mutation(api.adminRota.resumeMessages, args)).toEqual({
+    ok: true,
+    changed: false,
+  });
+  expect(await auditRows(t)).toHaveLength(before);
+
+  await t.run((ctx) =>
+    ctx.db.patch(readerId, { silencedAt: NOW, missCount: 5 }),
+  );
+  expect(await t.mutation(api.adminRota.resumeMessages, args)).toEqual({
+    ok: true,
+    changed: true,
+  });
+  expect(await t.run((ctx) => ctx.db.get(readerId))).toMatchObject({
+    silencedAt: null,
+    missCount: 0,
+  });
+  const rows = await auditRows(t);
+  expect(rows).toHaveLength(before + 1);
+  expect(rows.at(-1)).toMatchObject({
+    action: "rota.adminChange",
+    targetId: khatmaId,
+    note: "resumeMessages",
+  });
+});
+
+test("an admin sets a khatma's own miss stop count, validated and audited", async () => {
+  const t = convexTest(schema, modules);
+  const { khatmaId } = await running(t);
+  const args = { adminToken, khatmaId };
+  const before = (await auditRows(t)).length;
+  for (const missStopCount of [1, 31, 2.5]) {
+    expect(
+      await t.mutation(api.adminRota.update, { ...args, missStopCount }),
+    ).toEqual({ error: "invalid_miss_stop" });
+  }
+  expect(await auditRows(t)).toHaveLength(before);
+
+  expect(
+    await t.mutation(api.adminRota.update, { ...args, missStopCount: 0 }),
+  ).toEqual({ ok: true });
+  expect((await t.query(api.adminRota.settings, args))?.missStop).toEqual({
+    override: 0,
+    defaultCount: 5,
+  });
+  expect(await auditRows(t)).toHaveLength(before + 1);
+});
+
 test("an admin works from the organizer's saved list", async () => {
   const t = convexTest(schema, modules);
   const { khatmaId, readerId } = await running(t);
@@ -1111,6 +1165,11 @@ test("every admin rota mutation refuses anyone but an admin, and is on this list
       }),
     removeParticipant: () =>
       t.mutation(api.adminRota.removeParticipant, {
+        adminToken: "nope",
+        ...participant,
+      }),
+    resumeMessages: () =>
+      t.mutation(api.adminRota.resumeMessages, {
         adminToken: "nope",
         ...participant,
       }),

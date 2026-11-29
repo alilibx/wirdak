@@ -363,8 +363,9 @@ export async function markDone(
     });
     await scheduleRotaCheer(ctx, found.read._id, now, null);
   }
-  // The organizer marking their own juz' is their reply: they never go silent.
-  // That includes one they share as its second reader, while they still read it.
+  // The organizer marking their own juz' is their reply (the read itself keeps
+  // their miss count down). That includes one they share as its second reader,
+  // while they still read it.
   const { partnerId } = found.read;
   const mine = [found.read.readerId, found.read.holderId];
   if (partnerId != null && readsFor(found.read, partnerId)) {
@@ -373,11 +374,7 @@ export async function markDone(
   for (const id of new Set(mine)) {
     const own = id ? await ctx.db.get(id) : null;
     if (own && isActor(own, actor)) {
-      await ctx.db.patch(own._id, {
-        lastReplyAt: now,
-        silentDays: 0,
-        silencedAt: null,
-      });
+      await ctx.db.patch(own._id, { lastReplyAt: now });
       // Their mark answers a juz' they share, so a later «تم» isn't drawn back
       // to this day for its thanks. The other reader is still owed theirs.
       const thanked = found.read.thankedIds ?? [];

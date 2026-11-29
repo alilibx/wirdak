@@ -27,6 +27,8 @@ import {
   duaText,
   juzTemplate,
   juzText,
+  missWarningTemplate,
+  missWarningText,
   reminderTemplate,
   reminderText,
   weekdayText,
@@ -124,6 +126,7 @@ export async function enqueue(
     number: number | null;
     name?: string | null;
     partners?: Partners;
+    miss?: { count: number; stopAt: number };
   },
 ): Promise<Id<"rotaOutbox"> | null> {
   const participant = await ctx.db.get(row.participantId);
@@ -505,6 +508,17 @@ function compose(
       return inWindow
         ? { text: titled(khatma, cheerText(number, row.name ?? null, row.juz)) }
         : null;
+    case "missWarning":
+      // `plan` drops it outside the window while the template awaits Meta.
+      if (!row.miss) return null;
+      return inWindow
+        ? {
+            text: titled(
+              khatma,
+              missWarningText(row.miss.count, row.miss.stopAt),
+            ),
+          }
+        : missWarningTemplate(khatma, row.miss.count, row.miss.stopAt);
     case "welcome":
       // Needs the database; `plan` builds it (there is no template for it).
       return null;
@@ -515,7 +529,8 @@ function compose(
  * What `deliver` sends for a row: null when it no longer calls for a message
  * (already sent or skipped, the participant isn't reachable, the khatma is gone,
  * or archived unless the row is a cycle thank-you, which is for reading already
- * finished, or a day's reading is closed or done), `retryAt` when it must wait
+ * finished, or a day's reading is closed or done, or a miss warning would need
+ * its template before `rotaMissWarningTemplateOn`), `retryAt` when it must wait
  * for quiet hours to end in the khatma's time zone, or the phone and the message to send. Inside
  * the phone's 24-hour window the message is free-form, outside it a template.
  */
@@ -582,6 +597,14 @@ export const plan = internalQuery({
     const at = await sendableAt(ctx, row.kind, rota.timeZone, now);
     if (at > now) return { retryAt: at };
     const inWindow = await windowOpen(ctx, participant.phone, now);
+    // Until Meta approves its template, a miss warning goes inside the window only.
+    if (
+      row.kind === "missWarning" &&
+      !inWindow &&
+      !(await getSetting(ctx, "rotaMissWarningTemplateOn"))
+    ) {
+      return null;
+    }
     if (row.kind === "welcome") {
       // No template: outside the window the next juz' message follows anyway.
       if (!inWindow) return null;
@@ -712,6 +735,7 @@ export const sendSample = internalAction({
         encodePayload({ action: "dua", ...ids }, staging),
       ),
       cycleTemplate(khatma),
+      missWarningTemplate(khatma, 3, 5),
     ];
     const results: boolean[] = [];
     for (const message of messages) {

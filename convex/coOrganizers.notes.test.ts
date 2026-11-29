@@ -384,19 +384,18 @@ test("signing in on a named number sends coOrganizerNow once the account exists"
 
 test("notes about how people are doing reach co-organizers with People, never those with only Readings", async () => {
   const t = convexTest(schema, modules);
-  await setSetting(t, "rotaSilenceNoticeDays", 3);
-  await setSetting(t, "rotaSilenceStopDays", 7);
+  await setSetting(t, "rotaMissStopCount", 5);
   const { org, code, khatma } = await rotaSetup(t);
   const withReadings = await participant(t, code, org, "علي", ONLY("readings"));
   const withPeople = await participant(t, code, org, "سارة", ONLY("people"));
   const quiet = await participant(t, code, org, "خالد", null);
   const quieter = await participant(t, code, org, "منى", null);
   const leaving = await participant(t, code, org, "هدى", null);
-  // joined a while ago; one about to be noticed, one about to be silenced
+  // joined a while ago; one about to be warned, one about to be stopped
   await t.run(async (ctx) => {
-    for (const [who, silentDays] of [
+    for (const [who, missCount] of [
       [quiet, 2],
-      [quieter, 6],
+      [quieter, 4],
       [leaving, 0],
     ] as const) {
       const row = await ctx.db
@@ -407,12 +406,12 @@ test("notes about how people are doing reach co-organizers with People, never th
         .first();
       await ctx.db.patch(row!._id, {
         joinedAt: MORNING - 7 * 86_400_000,
-        silentDays,
+        missCount,
       });
     }
   });
 
-  // day 1 starts, and a week later closes with no reply from either
+  // day 1 starts, and a week later closes with neither juz' read
   vi.setSystemTime(MORNING);
   await t.mutation(internal.rotaDays.tick, { khatmaId: khatma._id });
   vi.setSystemTime(MORNING + 7 * 86_400_000);

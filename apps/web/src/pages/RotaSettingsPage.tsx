@@ -26,6 +26,7 @@ import { firstReadingDay } from "../features/rota/dates";
 import { formatIsoDate, formatTime } from "../features/rota/format";
 import { ReadingDaysField } from "../features/rota/ReadingDaysField";
 import { LateTapField } from "../features/rota/LateTapField";
+import { MissStopField } from "../features/rota/MissStopField";
 import { TimeField } from "../features/rota/TimeField";
 import { TransferSection } from "../features/rota/TransferSection";
 import { useRotaCall } from "../features/rota/useRotaCall";
@@ -155,6 +156,9 @@ export function RotaSettingsContent({
   const [lateTapMs, setLateTapMs] = useState(
     settings.lateTap.override ?? settings.lateTap.defaultMs,
   );
+  const [missStopCount, setMissStopCount] = useState(
+    settings.missStop.override ?? settings.missStop.defaultCount,
+  );
   const [addingDate, setAddingDate] = useState(false);
   // Pausing stops everyone's messages, so it asks first; starting again doesn't.
   const [confirmingPause, setConfirmingPause] = useState(false);
@@ -192,6 +196,9 @@ export function RotaSettingsContent({
     JSON.stringify(messages) !== JSON.stringify(settings.messages);
   const lateTapChanged =
     lateTapMs !== (settings.lateTap.override ?? settings.lateTap.defaultMs);
+  const missStopChanged =
+    missStopCount !==
+    (settings.missStop.override ?? settings.missStop.defaultCount);
   // An end date behind today would end the khatma for good.
   const today = localDate(Date.now(), settings.timeZone);
   const earliestEnd = start > today ? start : today;
@@ -225,6 +232,7 @@ export function RotaSettingsContent({
               ...args,
               messages,
               ...(lateTapChanged ? { lateTapMs } : {}),
+              ...(missStopChanged ? { missStopCount } : {}),
             }),
       t.organizer.saved,
     );
@@ -404,9 +412,22 @@ export function RotaSettingsContent({
             />
             <p className="mt-2 text-base text-ink-soft">{t.rota.lateTapHint}</p>
           </div>
+          <div className="mt-3 rounded-ui border-2 border-line bg-card px-4 py-3">
+            <MissStopField
+              value={missStopCount}
+              disabled={busy}
+              onChange={setMissStopCount}
+            />
+            <p className="mt-2 text-base text-ink-soft">
+              {t.rota.missStopHint}
+            </p>
+          </div>
           <div className="mt-4">
             <Button
-              disabled={busy || (!messagesChanged && !lateTapChanged)}
+              disabled={
+                busy ||
+                (!messagesChanged && !lateTapChanged && !missStopChanged)
+              }
               onClick={() => void saveMessages()}
             >
               {t.rota.saveTimes}

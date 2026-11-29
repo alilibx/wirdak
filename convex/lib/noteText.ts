@@ -1,4 +1,3 @@
-import { counted, type CountForms } from "./arabicCount";
 import { toWesternDigits } from "./digits";
 
 /**
@@ -52,8 +51,6 @@ const dayMonthFormat = new Intl.DateTimeFormat("ar", {
   day: "numeric",
   month: "long",
 });
-
-const DAYS: CountForms = { few: "أيام", many: "يوماً", other: "يوم" };
 
 /** Who shares each juz' with the reader, by juz'. */
 export type JuzPartners = ReadonlyMap<number, string>;
@@ -120,6 +117,18 @@ function ajzaa(n: number): string {
   return `${toWesternDigits(n)} جزءاً`;
 }
 
+/**
+ * Ajza' a reader left unread in a row, after «لم يقرأ»: جزأه الأخير, جزأين متتاليين,
+ * 3 أجزاء متتالية, 11 جزءاً متتالياً.
+ */
+export function missedInRow(n: number): string {
+  if (n === 1) return "جزأه الأخير";
+  if (n === 2) return "جزأين متتاليين";
+  const rest = n % 100;
+  if (rest >= 3 && rest <= 10) return `${toWesternDigits(n)} أجزاء متتالية`;
+  return `${toWesternDigits(n)} جزءاً متتالياً`;
+}
+
 /** The weekday within 6 days, otherwise the day and month. */
 function when(until: number, now: number): string {
   if (until - now <= 6 * DAY_MS) return weekdayFormat.format(until);
@@ -167,10 +176,13 @@ export function noteText(n: NoteTextInput, now: number = Date.now()): string {
       return `ختمة اليوم: ${toWesternDigits(n.count ?? 0)} من 30 جزءاً تمّت.`;
     case "rotaJoinRequest":
       return `طلب انضمام من ${n.name ?? ""}.`;
+    // `count` is the ajza' missed in a row: at the reader's first warning, and when it stopped them.
     case "rotaSilent":
-      return `لم يردّ ${n.name ?? ""} منذ ${counted(n.count ?? 0, DAYS)}.`;
+      return `لم يقرأ ${n.name ?? ""} ${missedInRow(n.count ?? 1)}.`;
     case "rotaSilenced":
-      return `أوقفنا رسائل الختمة إلى ${n.name ?? ""} لأنه لم يردّ منذ مدة.`;
+      return n.count === null
+        ? `أوقفنا رسائل الختمة إلى ${n.name ?? ""}.`
+        : `أوقفنا رسائل الختمة إلى ${n.name ?? ""} لأنه لم يقرأ ${missedInRow(n.count)}.`;
     case "rotaStopped":
       return `أوقف ${n.name ?? ""} رسائل الختمة.`;
     case "coOrganizerNow":

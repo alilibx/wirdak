@@ -542,43 +542,40 @@ test("a juz' moved on from a reader who isn't the holder covers that reader too,
   ).toEqual([{ participantId: b, juz: [8] }]);
 });
 
-test("the organizer marking their own juz' done counts as their reply", async () => {
+test("the organizer marking their own juz' done counts as their reply, which turns nothing back on", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);
   const other = await add(t, s, 8);
   await startDay(t, s);
   const me = (await today(t, s))!.participants.find((p) => p.isMe)!;
   await t.run((ctx) =>
-    ctx.db.patch(me.id, { silentDays: 5, lastReplyAt: 1, silencedAt: 1 }),
+    ctx.db.patch(me.id, { missCount: 5, lastReplyAt: 1, silencedAt: 1 }),
   );
-  await t.run((ctx) => ctx.db.patch(other, { silentDays: 5, lastReplyAt: 1 }));
+  await t.run((ctx) => ctx.db.patch(other, { missCount: 3, lastReplyAt: 1 }));
 
   // a juz' the organizer reads (2, taken from nobody), then the one they hold
   // that went to someone else (1), then someone else's (8)
   const two = await tile(t, s, 2);
   await act(t, s, "reassign", { readId: two.readId, participantId: me.id });
   await act(t, s, "markDone", { readId: two.readId });
+  // Their messages stopped after missed ajza' stay stopped: «أعد الرسائل إليه» turns them on.
   expect(await t.run((ctx) => ctx.db.get(me.id))).toMatchObject({
     lastReplyAt: expect.toSatisfy((at: number) => at >= NOW),
-    silentDays: 0,
-    silencedAt: null,
+    missCount: 5,
+    silencedAt: 1,
   });
-  await t.run((ctx) =>
-    ctx.db.patch(me.id, { silentDays: 5, lastReplyAt: 1, silencedAt: 1 }),
-  );
+  await t.run((ctx) => ctx.db.patch(me.id, { lastReplyAt: 1 }));
   const one = await tile(t, s, 1);
   await act(t, s, "reassign", { readId: one.readId, participantId: other });
   await act(t, s, "markDone", { readId: one.readId });
   expect(await t.run((ctx) => ctx.db.get(me.id))).toMatchObject({
     lastReplyAt: expect.toSatisfy((at: number) => at >= NOW),
-    silentDays: 0,
-    silencedAt: null,
   });
 
   await act(t, s, "markDone", { readId: (await tile(t, s, 8)).readId });
   expect(await t.run((ctx) => ctx.db.get(other))).toMatchObject({
     lastReplyAt: 1,
-    silentDays: 5,
+    missCount: 3,
   });
 });
 
@@ -900,15 +897,13 @@ test("the organizer marking a juz' they share as its second reader counts as the
   // The organizer is the day's second reader of juz' 8.
   await t.run(async (ctx) => {
     await ctx.db.patch(eight.readId, { partnerId: me.id });
-    await ctx.db.patch(me.id, { silentDays: 5, lastReplyAt: 1, silencedAt: 1 });
+    await ctx.db.patch(me.id, { lastReplyAt: 1 });
   });
 
   await act(t, s, "markDone", { readId: eight.readId });
 
   expect(await t.run((ctx) => ctx.db.get(me.id))).toMatchObject({
     lastReplyAt: expect.toSatisfy((at: number) => at >= NOW),
-    silentDays: 0,
-    silencedAt: null,
   });
 });
 
@@ -965,14 +960,13 @@ test("a second reader whose shared juz' was reassigned away doesn't reply by the
       readerId: third,
       reassignedAt: NOW,
     });
-    await ctx.db.patch(me.id, { silentDays: 5, lastReplyAt: 1, silencedAt: 1 });
+    await ctx.db.patch(me.id, { lastReplyAt: 1 });
   });
 
   await act(t, s, "markDone", { readId: eight.readId });
 
   expect(await t.run((ctx) => ctx.db.get(me.id))).toMatchObject({
     lastReplyAt: 1,
-    silentDays: 5,
   });
 });
 

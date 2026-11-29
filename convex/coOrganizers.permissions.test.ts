@@ -534,6 +534,15 @@ const ROTA_ROWS: Row<RotaCtx>[] = [
       }),
   },
   {
+    fn: "rota.resumeMessages",
+    need: "people",
+    call: (c, who) =>
+      c.t.mutation(api.rota.resumeMessages, {
+        ...rotaArgs(c, who),
+        participantId: c.saraP,
+      }),
+  },
+  {
     fn: "rota.removeParticipant",
     need: "people",
     // The owner's row: a co-organizer is told `is_organizer`, the owner `is_me`.

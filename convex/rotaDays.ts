@@ -26,6 +26,7 @@ import {
   firstDayFloor,
   lastRotaDay,
   lateTapOf,
+  missStopOf,
   slotRows,
 } from "./lib/rotaPlace";
 import { getSetting } from "./lib/settings";
@@ -344,24 +345,30 @@ async function sendReminders(
 }
 
 /**
- * Counts the day against each joined participant who had a read to do (both
- * readers of a shared juz', whoever finished it) and didn't reply since it
- * started (a reply resets the count), tells the organizer at the notice
- * threshold and stops the participant's messages at the stop threshold.
+ * Counts the day for each joined participant who had a read to do: a miss
+ * when one of their reads is still unread, else their count starts over. What
+ * they read is what `readsFor` says at the end of the day, so a juz' given to
+ * someone else is no longer the holder's, a shared juz' either reader finished
+ * is done for both, and one the organizer marked is done. Someone who joined
+ * after the day began, stopped their messages or was stopped already isn't
+ * counted. With N the khatma's stop count, the reader is warned at N−2 and
+ * N−1 (each from 1), the organizers are told at the first warning, and at N
+ * the messages stop and the organizers are told. N = 0 counts nothing.
  */
-async function countSilentDay(
+async function countMissedDay(
   ctx: MutationCtx,
   khatma: Doc<"khatmas">,
+  rota: RotaConfig,
   day: Doc<"rotaDays">,
   now: number,
 ): Promise<void> {
-  const noticeDays = await getSetting(ctx, "rotaSilenceNoticeDays");
-  const stopDays = await getSetting(ctx, "rotaSilenceStopDays");
+  const stopAt = await missStopOf(ctx, rota);
   const reads = await ctx.db
     .query("rotaReads")
     .withIndex("by_day_juz", (q) => q.eq("dayId", day._id))
     .collect();
   const readerIds = new Set(reads.flatMap(readersOf));
+  const firstWarning = stopAt - 2 >= 1 ? stopAt - 2 : stopAt - 1;
   for (const participantId of readerIds) {
     const p = await ctx.db.get(participantId);
     if (
@@ -374,25 +381,17 @@ async function countSilentDay(
     ) {
       continue;
     }
-    const before = p.silentDays ?? 0;
-    const silentDays = (p.lastReplyAt ?? 0) >= day.startedAt ? 0 : before + 1;
-    const silence = silentDays >= stopDays;
-    await ctx.db.patch(p._id, { silentDays });
-    // The notice goes once, when the count first reaches the threshold, and
-    // not at all when the participant is silenced at the same time.
-    if (!silence && before < noticeDays && silentDays >= noticeDays) {
-      for (const r of await organizerRecipients(ctx, khatma, "people")) {
-        await notify(ctx, {
-          personId: r.personId,
-          khatmaId: khatma._id,
-          kind: "rotaSilent",
-          name: p.name,
-          count: silentDays,
-          whatsappOff: r.whatsappOff,
-        });
-      }
+    const before = p.missCount ?? 0;
+    // Off: nothing builds up to stop them when it's turned on again.
+    if (stopAt === 0) {
+      if (before !== 0) await ctx.db.patch(p._id, { missCount: 0 });
+      continue;
     }
-    if (silence) {
+    const missed = reads.some((r) => readsFor(r, p._id) && r.doneAt === null);
+    const missCount = missed ? before + 1 : 0;
+    if (missCount !== before) await ctx.db.patch(p._id, { missCount });
+    if (!missed) continue;
+    if (missCount >= stopAt) {
       await ctx.db.patch(p._id, { silencedAt: now });
       for (const r of await organizerRecipients(ctx, khatma, "people")) {
         await notify(ctx, {
@@ -400,6 +399,30 @@ async function countSilentDay(
           khatmaId: khatma._id,
           kind: "rotaSilenced",
           name: p.name,
+          count: missCount,
+          whatsappOff: r.whatsappOff,
+        });
+      }
+      continue;
+    }
+    if (missCount < stopAt - 2) continue;
+    await enqueue(ctx, {
+      khatmaId: khatma._id,
+      participantId: p._id,
+      dayId: day._id,
+      kind: "missWarning",
+      juz: [],
+      number: day.number,
+      miss: { count: missCount, stopAt },
+    });
+    if (missCount === firstWarning) {
+      for (const r of await organizerRecipients(ctx, khatma, "people")) {
+        await notify(ctx, {
+          personId: r.personId,
+          khatmaId: khatma._id,
+          kind: "rotaSilent",
+          name: p.name,
+          count: missCount,
           whatsappOff: r.whatsappOff,
         });
       }
@@ -459,7 +482,7 @@ async function sendCycleMessages(
 /**
  * Closes a day and runs its cycle messages, once per day: it does nothing for
  * a closed day. (Archiving a khatma closes its open day without them.) A late
- * «أتممت» still counts until `lateUntil`, and the silence count waits for that.
+ * «أتممت» still counts until `lateUntil`, and the miss count waits for that.
  * A day that closes paused, or with no juz' message sent, doesn't count at all:
  * nobody was asked to reply.
  */
@@ -481,7 +504,7 @@ async function closeDay(
 }
 
 /**
- * Runs the silence count of closed days whose late window has ended, once per
+ * Runs the miss count of closed days whose late window has ended, once per
  * day. Returns whether one is still waiting. A window is at most 12 hours, so
  * only the last two days can be. Nobody is asked to reply while the khatma is
  * paused, so a day settling then doesn't count.
@@ -505,7 +528,9 @@ async function settleDays(
       waiting = true;
       continue;
     }
-    if (rota.pausedAt === null) await countSilentDay(ctx, khatma, day, now);
+    if (rota.pausedAt === null) {
+      await countMissedDay(ctx, khatma, rota, day, now);
+    }
     await ctx.db.patch(day._id, { settledAt: now });
   }
   return waiting;
@@ -513,7 +538,7 @@ async function settleDays(
 
 /**
  * Moves one rota khatma forward: closes the open day when it is due, starts
- * today's day, sends the day's messages, counts silence once a late window
+ * today's day, sends the day's messages, counts misses once a late window
  * ends and archives a finished khatma.
  * Every step is safe to repeat.
  */

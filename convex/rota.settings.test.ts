@@ -110,6 +110,7 @@ function update(
     timeZone: string;
     messages: RotaMessages;
     lateTapMs: number | null;
+    missStopCount: number | null;
   }>,
   token = s.token,
 ) {
@@ -188,6 +189,7 @@ test("settings shows the organizer everything, and nothing to anyone else", asyn
     ],
     quiet: { startHour: 22, endHour: 7 },
     lateTap: { override: null, defaultMs: 28_800_000 },
+    missStop: { override: null, defaultCount: 5 },
     cheer: {
       override: null,
       defaults: {
@@ -743,6 +745,30 @@ test("an organizer sets the khatma's own late window, and null goes back to the 
   });
   expect(await update(t, s, { lateTapMs: null })).toEqual({ ok: true });
   expect((await settings(t, s))?.lateTap.override).toBeNull();
+});
+
+test("an organizer sets the khatma's own miss stop count: 2 to 30 or 0, and null goes back to the default", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  expect((await settings(t, s))?.missStop).toEqual({
+    override: null,
+    defaultCount: 5,
+  });
+  expect(await update(t, s, { missStopCount: 7 })).toEqual({ ok: true });
+  expect((await settings(t, s))?.missStop.override).toBe(7);
+  for (const missStopCount of [1, 31, -1, 4.5]) {
+    expect(await update(t, s, { missStopCount })).toEqual({
+      error: "invalid_miss_stop",
+    });
+  }
+  expect((await settings(t, s))?.missStop.override).toBe(7);
+  // Another change keeps it.
+  expect(await update(t, s, { lateTapMs: 3_600_000 })).toEqual({ ok: true });
+  expect((await settings(t, s))?.missStop.override).toBe(7);
+  expect(await update(t, s, { missStopCount: 0 })).toEqual({ ok: true });
+  expect((await settings(t, s))?.missStop.override).toBe(0);
+  expect(await update(t, s, { missStopCount: null })).toEqual({ ok: true });
+  expect((await settings(t, s))?.missStop.override).toBeNull();
 });
 
 test("the first date can't move to today under the start-tomorrow rule", async () => {

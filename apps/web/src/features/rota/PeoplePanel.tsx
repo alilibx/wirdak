@@ -36,6 +36,8 @@ const peopleErrors: Record<string, string> = t.rota.peopleErrors;
  * co-organizer never adds one to a juz' of someone running the khatma (same rule as moving it). On
  * a juz' two people share, each change says first that the other will read it alone, and a move goes
  * only to a juz' with no reader: a swap never takes a shared juz'.
+ * Someone whose messages stopped after missed ajza' can have them back («أعد الرسائل إليه»): whoever
+ * has People decides, after hearing them out. `onResumed` says so on the People screen.
  */
 function PersonSheet({
   inviteCode,
@@ -45,6 +47,7 @@ function PersonSheet({
   viewerIsOwner,
   canShare,
   onClose,
+  onResumed,
 }: {
   inviteCode: string;
   view: View;
@@ -55,8 +58,10 @@ function PersonSheet({
   /** A second reader may be added to a juz' now. */
   canShare: boolean;
   onClose: () => void;
+  onResumed: (text: string) => void;
 }) {
   const backend = useRotaBackend(inviteCode);
+  const resumeMessages = useMutation(backend.resumeMessages);
   const moveJuz = useMutation(backend.moveJuz);
   const giveJuz = useMutation(backend.giveJuz);
   const freeJuz = useMutation(backend.freeJuz);
@@ -232,6 +237,33 @@ function PersonSheet({
       )}
 
       <div className="mt-5 grid gap-3">
+        {person.silenced && (
+          <Button
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () => resumeMessages({ ...args, participantId: person.id }),
+                () => {
+                  onResumed(
+                    person.isMe
+                      ? t.rota.resumedMe
+                      : t.rota.resumed(person.name),
+                  );
+                  onClose();
+                },
+              )
+            }
+          >
+            <span>
+              <span className="block">
+                {person.isMe ? t.rota.resumeMessagesMe : t.rota.resumeMessages}
+              </span>
+              <span className="block text-base font-normal">
+                {person.isMe ? t.rota.resumeHintMe : t.rota.resumeHint}
+              </span>
+            </span>
+          </Button>
+        )}
         {canShare && canMove && other === null && (
           <Button
             variant="ghost"
@@ -503,7 +535,7 @@ export function PeoplePanel({
   const backend = useRotaBackend(inviteCode);
   const view = useQuery(backend.people, backend.scope);
   const [open, setOpen] = useState<Open | null>(null);
-  const [spreadResult, setSpreadResult] = useState<string | null>(null);
+  const [statusText, setStatusText] = useState<string | null>(null);
   // An archived khatma refuses a new join link, and has no use for one.
   useEnsureJoinLink(inviteCode, archived ? undefined : view?.joinLink);
 
@@ -542,13 +574,13 @@ export function PeoplePanel({
           <SpreadFreeJuz
             inviteCode={inviteCode}
             view={view}
-            onStart={() => setSpreadResult(null)}
-            onSpread={setSpreadResult}
+            onStart={() => setStatusText(null)}
+            onSpread={setStatusText}
           />
           <PickSavedButton
             inviteCode={inviteCode}
-            onStart={() => setSpreadResult(null)}
-            onAddedMany={setSpreadResult}
+            onStart={() => setStatusText(null)}
+            onAddedMany={setStatusText}
           />
         </section>
       )}
@@ -557,14 +589,15 @@ export function PeoplePanel({
         <div className="mt-4 empty:hidden">
           <PickSavedButton
             inviteCode={inviteCode}
-            onStart={() => setSpreadResult(null)}
-            onAddedMany={setSpreadResult}
+            onStart={() => setStatusText(null)}
+            onAddedMany={setStatusText}
           />
         </div>
       )}
-      {/* Mounted even once the banner is gone, so the result is still read out. */}
+      {/* Mounted even once the banner is gone, so the result is still read out. It says what a
+          spread, a saved add or a «أعد الرسائل إليه» did. */}
       <p role="status" className="mt-3 font-medium text-green empty:hidden">
-        {spreadResult}
+        {statusText}
       </p>
 
       {view.sharing.shared > 0 && (
@@ -703,6 +736,7 @@ export function PeoplePanel({
           viewerIsOwner={viewerIsOwner}
           canShare={view.sharing.open && !archived}
           onClose={() => setOpen(null)}
+          onResumed={setStatusText}
         />
       )}
     </div>

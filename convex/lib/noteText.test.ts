@@ -61,19 +61,32 @@ test("behind names the weekday within 6 days, the date beyond, and nothing once 
   expect(text(NOW)).toBe("الختمة تحتاج جزأين. هل تأخذ جزءاً؟");
 });
 
-test("the rota participant notes name them and count days in Western digits", () => {
+test("the rota participant notes name them and count missed ajza' in Western digits", () => {
   const input = { ...base, name: "أحمد" };
   expect(noteText({ ...input, kind: "rotaJoinRequest" })).toBe(
     "طلب انضمام من أحمد.",
   );
+  expect(noteText({ ...input, kind: "rotaSilent", count: 1 })).toBe(
+    "لم يقرأ أحمد جزأه الأخير.",
+  );
+  expect(noteText({ ...input, kind: "rotaSilent", count: 2 })).toBe(
+    "لم يقرأ أحمد جزأين متتاليين.",
+  );
   expect(noteText({ ...input, kind: "rotaSilent", count: 3 })).toBe(
-    "لم يردّ أحمد منذ 3 أيام.",
+    "لم يقرأ أحمد 3 أجزاء متتالية.",
   );
   expect(noteText({ ...input, kind: "rotaSilent", count: 12 })).toBe(
-    "لم يردّ أحمد منذ 12 يوماً.",
+    "لم يقرأ أحمد 12 جزءاً متتالياً.",
   );
+  expect(noteText({ ...input, kind: "rotaSilenced", count: 5 })).toBe(
+    "أوقفنا رسائل الختمة إلى أحمد لأنه لم يقرأ 5 أجزاء متتالية.",
+  );
+  expect(noteText({ ...input, kind: "rotaSilenced", count: 14 })).toBe(
+    "أوقفنا رسائل الختمة إلى أحمد لأنه لم يقرأ 14 جزءاً متتالياً.",
+  );
+  // A note from before the count was kept.
   expect(noteText({ ...input, kind: "rotaSilenced" })).toBe(
-    "أوقفنا رسائل الختمة إلى أحمد لأنه لم يردّ منذ مدة.",
+    "أوقفنا رسائل الختمة إلى أحمد.",
   );
   expect(noteText({ ...input, kind: "rotaStopped" })).toBe(
     "أوقف أحمد رسائل الختمة.",
