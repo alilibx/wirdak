@@ -25,9 +25,8 @@ export const ROTA_BUTTONS = {
 } as const;
 
 export const ROTA_JUZ = "wirdak_rota_juz_v2";
-/** The juz' message naming its day, for one juz' and for two or more; pending at Meta (`rotaDatedJuzTemplateOn`). */
+/** The juz' message naming its day; pending at Meta (`rotaDatedJuzTemplateOn`). */
 export const ROTA_JUZ_DATED = "wirdak_rota_juz_dated";
-export const ROTA_JUZ_DATED_MANY = "wirdak_rota_juz_dated_many";
 export const ROTA_REMINDER = "wirdak_rota_reminder";
 export const ROTA_ASSIGNED = "wirdak_rota_assigned_v2";
 export const ROTA_COVERED = "wirdak_rota_covered_v2";
@@ -55,9 +54,10 @@ export function juzTemplate(
 }
 
 /**
- * The juz' message with its day's date (`YYYY-MM-DD`): the free-form text as a
- * template, `{{1}}` the date and `{{2}}` the juz' numbers. Sent only once Meta
- * approves it and an admin turns `rotaDatedJuzTemplateOn` on.
+ * The juz' message with its day's date (`YYYY-MM-DD`): `_v2`'s status-update
+ * wording, which Meta keeps as UTILITY (it moved the greeting wording of `_v3`
+ * to MARKETING), with `{{1}}` the date and `{{2}}` the juz' phrase. Sent only
+ * once Meta approves it and an admin turns `rotaDatedJuzTemplateOn` on.
  */
 export function datedJuzTemplate(
   khatma: Khatma,
@@ -67,9 +67,9 @@ export function datedJuzTemplate(
   partners?: JuzPartners,
 ): TemplateMessage {
   return {
-    name: juz.length === 1 ? ROTA_JUZ_DATED : ROTA_JUZ_DATED_MANY,
+    name: ROTA_JUZ_DATED,
     header: khatmaTitle(khatma),
-    body: [dayDateText(date), juzList(juz, partners)],
+    body: [dayDateText(date), juzPhrase(juz, partners)],
     quickReplies: [payloads.done, payloads.notYet],
   };
 }

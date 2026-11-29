@@ -701,8 +701,7 @@ export const sendSample = internalAction({
     };
     const messages = [
       juzTemplate(khatma, [5, 6], 3, payloads),
-      // Pending at Meta: these fail until approved.
-      datedJuzTemplate(khatma, [4], "2026-11-29", payloads),
+      // Pending at Meta: this fails until approved.
       datedJuzTemplate(khatma, [4, 5], "2026-11-29", payloads),
       reminderTemplate(khatma, [5, 6], payloads),
       assignedTemplate(khatma, [3, 5, 6], 7, payloads),

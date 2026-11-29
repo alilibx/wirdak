@@ -364,11 +364,11 @@ test("with rotaDatedJuzTemplateOn, the template names the day: one name for one 
     return sent.map((s) => s.text.replace(` | ${done} | ${notYet}`, ""));
   };
   expect(await datedTemplate([])).toEqual([
-    "[wirdak_rota_juz_dated_many] ختمة العائلة | الجمعة 15 يناير | 2 و3",
+    "[wirdak_rota_juz_dated] ختمة العائلة | الجمعة 15 يناير | الجزآن 2 و3",
   ]);
   // Juz' 3 is read already, so the message names juz' 2 alone.
   expect(await datedTemplate([3])).toEqual([
-    "[wirdak_rota_juz_dated] ختمة العائلة | الجمعة 15 يناير | 2",
+    "[wirdak_rota_juz_dated] ختمة العائلة | الجمعة 15 يناير | الجزء 2",
   ]);
 });
 
@@ -382,7 +382,7 @@ test("a dated template Meta refuses falls back to the undated one, so the day's 
       updatedAt: 0,
     }),
   );
-  // Meta refuses the dated pair (not approved yet) and accepts the rest.
+  // Meta refuses the dated template (not approved yet) and accepts the rest.
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url: string, init: RequestInit) => {
@@ -398,7 +398,7 @@ test("a dated template Meta refuses falls back to the undated one, so the day's 
   await queue(t, ids);
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(sent.map((s) => s.text.split(" | ")[0])).toEqual([
-    "[wirdak_rota_juz_dated_many] ختمة العائلة",
+    "[wirdak_rota_juz_dated] ختمة العائلة",
     "[wirdak_rota_juz_v2] ختمة العائلة",
   ]);
 });
@@ -831,7 +831,6 @@ test("sendSample sends every rota template, only on dev or staging", async () =>
   expect(sent.map((s) => s.text.split("]")[0])).toEqual([
     "[wirdak_rota_juz_v2",
     "[wirdak_rota_juz_dated",
-    "[wirdak_rota_juz_dated_many",
     "[wirdak_rota_reminder",
     "[wirdak_rota_assigned_v2",
     "[wirdak_rota_covered_v2",

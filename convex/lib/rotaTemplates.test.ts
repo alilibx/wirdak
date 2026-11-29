@@ -52,22 +52,22 @@ test("the juz' template: title header, khatma number and juz' (nominative), two 
   expect(body(three)).toEqual(["12", "الأجزاء 3، 5 و6"]);
 });
 
-test("the dated juz' templates: the date, then the juz' numbers only; one name for one juz', another for more", () => {
+test("the dated juz' template: the date, then the juz' phrase, one name for any count", () => {
   expect(datedJuzTemplate(khatma, one, DATE, payloads)).toEqual({
     name: "wirdak_rota_juz_dated",
     header: "ختمة العائلة",
-    body: ["الأحد 29 نوفمبر", "26"],
+    body: ["الأحد 29 نوفمبر", "الجزء 26"],
     quickReplies: [payloads.done, payloads.notYet],
   });
   expect(datedJuzTemplate(khatma, two, DATE, payloads)).toEqual({
-    name: "wirdak_rota_juz_dated_many",
+    name: "wirdak_rota_juz_dated",
     header: "ختمة العائلة",
-    body: ["الأحد 29 نوفمبر", "5 و6"],
+    body: ["الأحد 29 نوفمبر", "الجزآن 5 و6"],
     quickReplies: [payloads.done, payloads.notYet],
   });
   expect(datedJuzTemplate(khatma, three, "2027-01-01", payloads).body).toEqual([
     "الجمعة 1 يناير",
-    "3، 5 و6",
+    "الأجزاء 3، 5 و6",
   ]);
 });
 
@@ -148,7 +148,7 @@ test("the juz', reminder and assigned messages name each juz' partner", () => {
   );
   expect(datedJuzTemplate(khatma, two, DATE, payloads, partners).body).toEqual([
     "الأحد 29 نوفمبر",
-    "5 (مشترك مع سارة) و6",
+    "الجزآن 5 (مشترك مع سارة) و6",
   ]);
   expect(reminderText(one, new Map([[26, "سارة"]]))).toBe(
     "تذكير بقراءتك اليوم: لم تُسجَّل بعد قراءة الجزء 26 (مشترك مع سارة) في هذه الختمة.",
