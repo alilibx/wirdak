@@ -110,7 +110,7 @@ test("nobody is me to an admin, not even a reader with no account", async () => 
     ops.people(ctx, khatma, rota, ADMIN),
   );
   const today = await onKhatma(t, khatmaId, (ctx, khatma, rota) =>
-    ops.today(ctx, khatma, rota, ADMIN),
+    ops.today(ctx, khatma, rota, ADMIN, { phones: true }),
   );
   expect(people.participants.map((p) => p.isMe)).toEqual([false, false]);
   expect(people.rows.filter((r) => r.participant?.isMe)).toEqual([]);
@@ -124,7 +124,7 @@ test("an admin marking a juz' done is nobody's reply", async () => {
     ctx.db.patch(readerId, { silentDays: 5, lastReplyAt: 1, silencedAt: 1 }),
   );
   const { readId } = await onKhatma(t, khatmaId, async (ctx, khatma, rota) => {
-    const view = await ops.today(ctx, khatma, rota, ADMIN);
+    const view = await ops.today(ctx, khatma, rota, ADMIN, { phones: true });
     return view.tiles.find((tile) => tile.juz === 8)!;
   });
 

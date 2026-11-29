@@ -9,6 +9,7 @@ import { DayGrid, nextLine, TileSheet, type Tile } from "./TodayPanel";
 const STRIP: Record<Tile["state"], string> = {
   done: "bg-green-fill",
   reassigned: "bg-saffron",
+  notJoined: "bg-invite",
   unread: "border-[1.5px] border-dashed border-dash bg-card",
 };
 

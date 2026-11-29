@@ -20,6 +20,32 @@ const chip =
   "inline-flex items-center rounded-full px-3 py-0.5 text-base font-semibold";
 
 /**
+ * Where sending someone the join message goes: the organizer joins by sending it themselves (the
+ * join link); anyone else gets it in a WhatsApp chat. Null with no join link, or no number to chat.
+ */
+export function joinMessageHref({
+  phone,
+  isMe,
+  title,
+  daysKind,
+  joinLink,
+}: {
+  phone: string | null;
+  isMe: boolean;
+  title: string;
+  daysKind: ReadingDaysKind;
+  joinLink: string | null;
+}): string | null {
+  if (joinLink === null) return null;
+  if (isMe) return joinLink;
+  if (phone === null) return null;
+  return waLink(
+    phone.replace(/\D/g, ""),
+    t.rota.shareMessage(title, joinLink, daysKind),
+  );
+}
+
+/**
  * Opens the join link's share in WhatsApp to pick the group, or, with `phone`, a chat with that
  * one person. Nothing to show until the khatma has a join link.
  */
@@ -88,18 +114,18 @@ export function JoinChip({
     );
   }
   const waiting = `${chip} bg-saffron-soft text-saffron-ink`;
-  if (joinLink === null || (!isMe && person.phone === null)) {
+  const href = joinMessageHref({
+    phone: person.phone,
+    isMe,
+    title,
+    daysKind,
+    joinLink,
+  });
+  if (href === null) {
     return (
       <span className={`${waiting} min-h-9`}>{t.rota.notJoinedShort}</span>
     );
   }
-  // The organizer joins by sending the message themselves; anyone else gets the link in a chat.
-  const href = isMe
-    ? joinLink
-    : waLink(
-        (person.phone ?? "").replace(/\D/g, ""),
-        t.rota.shareMessage(title, joinLink, daysKind),
-      );
   return (
     <a
       href={href}

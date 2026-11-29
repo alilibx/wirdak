@@ -4,12 +4,14 @@ import type { TodayView } from "@convex/lib/rotaOps";
 import { localDate } from "@convex/lib/wakingTime";
 import { useMutation } from "convex/react";
 import { useState } from "react";
-import { Button } from "../../components/Button";
+import { Button, buttonClass } from "../../components/Button";
 import { Sheet } from "../../components/Sheet";
+import { WhatsAppIcon } from "../../components/WhatsAppIcon";
 import { t } from "../../i18n/ar";
 import { toWesternDigits } from "@convex/lib/digits";
 import { useRotaBackend } from "./backend";
 import { ErrorLine } from "./ErrorLine";
+import { joinMessageHref, useEnsureJoinLink } from "./JoinStatus";
 import { useRotaCall } from "./useRotaCall";
 import { formatIsoDate, formatTime } from "./format";
 
@@ -22,12 +24,14 @@ const LOOK: Record<Tile["state"], string> = {
   done: "border-green-fill bg-green-fill text-on-green",
   unread: "border-dashed border-dash bg-card text-ink",
   reassigned: "border-saffron bg-saffron-soft text-ink",
+  notJoined: "border-invite bg-invite-soft text-ink",
 };
 
 const WORD: Record<Tile["state"], string> = {
   done: t.rota.legendDone,
   unread: t.rota.legendUnread,
   reassigned: t.rota.legendReassigned,
+  notJoined: t.rota.legendNotJoined,
 };
 
 /** One juz' of the day: its number, and its state as a border and a word for screen readers. */
@@ -68,6 +72,45 @@ export function GridTile({
   );
 }
 
+/**
+ * Who of a juz''s readers hasn't joined, and for each one a button that opens a WhatsApp chat with
+ * the join message. They are never the organizers, who run the khatma from here. With no number
+ * (imported from a pool khatma, or hidden from this viewer) or no join link, only the line.
+ */
+function NotJoinedPart({ view, tile }: { view: TodayView; tile: Tile }) {
+  const sends = tile.notJoined.flatMap((person) => {
+    const href = joinMessageHref({
+      ...view.join,
+      phone: person.phone,
+      isMe: false,
+    });
+    return href ? [{ person, href }] : [];
+  });
+  return (
+    <>
+      <p className="mt-1 font-medium text-ink">
+        {t.rota.notJoinedYet(tile.notJoined.map((person) => person.name))}
+      </p>
+      {sends.length > 0 && (
+        <div className="mt-3 grid gap-3">
+          {sends.map(({ person, href }) => (
+            <a
+              key={person.id}
+              href={href}
+              target="_blank"
+              rel="noopener"
+              className={buttonClass("whatsapp", "no-underline")}
+            >
+              <WhatsAppIcon />
+              {t.rota.sendJoinTo(person.name)}
+            </a>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** «ليس بعد» or nothing yet, as the sheet says it. */
 function answerWord(answer: "notYet" | "none"): string {
   return answer === "notYet" ? t.rota.answerNotYet : t.rota.answerNone;
@@ -96,6 +139,13 @@ export function TileSheet({
   const { busy, error, run } = useRotaCall(todayErrors);
   const me = view.participants.find((p) => p.isMe);
   const args = backend.authArgs();
+  // A khatma made before join links has none until it is drawn: only People may draw it.
+  useEnsureJoinLink(
+    inviteCode,
+    tile.state === "notJoined" && !view.archived
+      ? view.join.joinLink
+      : undefined,
+  );
 
   const give = (participantId: Id<"rotaParticipants">) =>
     run(
@@ -196,11 +246,14 @@ export function TileSheet({
           <p className="text-ink-soft">{t.rota.holder(tile.holderName)}</p>
         )
       )}
-      {tile.state === "reassigned" && tile.readerName && (
-        <p className="mt-1 text-ink-soft">
-          {t.rota.readerNow(tile.readerName)}
-        </p>
-      )}
+      {/* A not-joined juz' may have been given away too: it then names its reader now. */}
+      {(tile.state === "reassigned" ||
+        (tile.state === "notJoined" && tile.readerName !== tile.holderName)) &&
+        tile.readerName && (
+          <p className="mt-1 text-ink-soft">
+            {t.rota.readerNow(tile.readerName)}
+          </p>
+        )}
       {tile.partnerName !== null ? (
         <>
           {tile.answer !== null && tile.readerName && (
@@ -219,6 +272,7 @@ export function TileSheet({
           <p className="mt-1 text-ink-soft">{answerWord(tile.answer)}</p>
         )
       )}
+      {tile.state === "notJoined" && <NotJoinedPart view={view} tile={tile} />}
       <div className="mt-4 grid gap-3">
         <Button disabled={busy} onClick={() => setPicking(true)}>
           {t.rota.assign}
@@ -321,7 +375,7 @@ export function noDayLine(view: TodayView, dayAt: number): string | null {
   return view.paused && !view.archived ? null : t.rota.ended;
 }
 
-/** The day's 30 ajza' as tiles to press, under a legend of their three states. */
+/** The day's 30 ajza' as tiles to press, under a legend of their four states. */
 export function DayGrid({
   view,
   className = "",
@@ -337,6 +391,10 @@ export function DayGrid({
         <li>
           <i className={`${swatch} border-2 border-dashed border-dash`} />
           {t.rota.legendUnread}
+        </li>
+        <li>
+          <i className={`${swatch} bg-invite`} />
+          {t.rota.legendNotJoined}
         </li>
         <li>
           <i className={`${swatch} bg-saffron`} />

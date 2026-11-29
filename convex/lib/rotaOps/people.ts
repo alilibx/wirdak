@@ -258,7 +258,7 @@ async function participantsWithAccount(
  * pool khatma the viewer runs, or who came to the viewer from one. The owner,
  * and an admin (no `personId`), see what the row says.
  */
-async function hiddenFromViewer(
+export async function hiddenFromViewer(
   ctx: QueryCtx,
   khatma: Doc<"khatmas">,
   participants: Doc<"rotaParticipants">[],
@@ -466,7 +466,7 @@ async function unshareableFor(
 }
 
 /** The phones of the khatma's co-organizers. */
-async function coOrganizerPhonesOf(
+export async function coOrganizerPhonesOf(
   ctx: QueryCtx,
   khatmaId: Id<"khatmas">,
 ): Promise<Set<string>> {

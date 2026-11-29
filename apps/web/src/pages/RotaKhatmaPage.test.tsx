@@ -161,6 +161,11 @@ function todayView(overrides: Record<string, unknown> = {}) {
     setupDone: true,
     dayAt: 480,
     timeZone: "UTC",
+    join: {
+      title: "ختمة العائلة",
+      daysKind: "daily",
+      joinLink: "https://wa.me/971500000000?text=JOIN",
+    },
     tiles: Array.from({ length: 30 }, (_, i) => {
       const juz = i + 1;
       const state =
@@ -177,6 +182,7 @@ function todayView(overrides: Record<string, unknown> = {}) {
         partnerName: null,
         partnerAnswer: null,
         doneByName: null,
+        notJoined: [],
       };
     }),
     participants: people.map((p) => ({ ...p, doneToday: p.id !== "p3" })),
@@ -1583,6 +1589,40 @@ describe("the new layout", () => {
       within(sheet).getByRole("button", { name: t.sheet.close }),
     );
     expect(within(grid()).getAllByRole("button")).toHaveLength(30);
+  });
+
+  it("a juz' whose reader hasn't joined has its own colour on the card and in the tiles", async () => {
+    m.today = todayView({
+      tiles: (todayView().tiles as Record<string, unknown>[]).map((tile) =>
+        tile.juz === 8
+          ? {
+              ...tile,
+              state: "notJoined",
+              answer: null,
+              notJoined: [{ id: "p3", name: "سارة", phone: "+971500000003" }],
+            }
+          : tile,
+      ),
+    });
+    const user = userEvent.setup();
+    renderAt();
+    const strip = screen
+      .getByRole("button", { name: t.rota.dayCardOpen(12, 27, 30) })
+      .querySelectorAll("i");
+    expect(strip[7]).toHaveClass("bg-invite");
+    expect(strip[8]).toHaveClass("bg-saffron");
+    await openCard(user);
+    await user.click(
+      within(grid()).getByRole("button", { name: "الجزء 8، لم ينضمّ" }),
+    );
+    expect(
+      within(screen.getByRole("dialog")).getByRole("link", {
+        name: t.rota.sendJoinTo("سارة"),
+      }),
+    ).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^https:\/\/wa\.me\/971500000003\?text=/),
+    );
   });
 
   it("marks a juz' done from the card's tiles", async () => {

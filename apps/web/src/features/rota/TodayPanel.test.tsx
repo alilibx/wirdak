@@ -4,6 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { t } from "../../i18n/ar";
+import { waLink } from "../../lib/whatsapp";
 import { TodayPanel, type Tile } from "./TodayPanel";
 
 vi.mock("../../lib/session", () => ({
@@ -30,9 +31,12 @@ function tile(juz: number, more: Partial<Tile> = {}): Tile {
     partnerName: null,
     partnerAnswer: null,
     doneByName: null,
+    notJoined: [],
     ...more,
   };
 }
+
+const JOIN_LINK = "https://wa.me/971500000000?text=JOIN";
 
 function makeView(tiles: Tile[]): TodayView {
   return {
@@ -49,6 +53,7 @@ function makeView(tiles: Tile[]): TodayView {
     setupDone: true,
     dayAt: 480,
     timeZone: "UTC",
+    join: { title: "ختمة العائلة", daysKind: "daily", joinLink: JOIN_LINK },
     tiles,
     participants: [
       { id: pid("p1"), name: "سعد", isMe: false, doneToday: false },
@@ -70,6 +75,23 @@ function renderPanel(view: TodayView) {
 }
 
 const shared = { partnerId: pid("p9"), partnerName: "ليلى" };
+
+const saad = {
+  id: pid("p1"),
+  name: "سعد",
+  phone: "+971 50 111 2233",
+};
+const layla = { id: pid("p9"), name: "ليلى", phone: null };
+
+/** Opens juz' `juz`'s sheet from its not-joined tile. */
+async function openNotJoined(juz: number) {
+  await userEvent.setup().click(
+    screen.getByRole("button", {
+      name: t.rota.tileLabel(juz, t.rota.legendNotJoined),
+    }),
+  );
+  return screen.getByRole("dialog", { name: t.rota.unreadTitle(juz) });
+}
 
 describe("TodayPanel", () => {
   it("a shared tile's sheet shows both readers and answers", async () => {
@@ -146,5 +168,98 @@ describe("TodayPanel", () => {
     const sheet = screen.getByRole("dialog", { name: t.rota.unreadTitle(5) });
     expect(within(sheet).getByText(t.rota.holder("سعد"))).toBeVisible();
     expect(within(sheet).getByText(t.rota.answerNone)).toBeVisible();
+  });
+
+  it("the legend has the four states, «لم ينضمّ» among them", () => {
+    renderPanel(makeView([tile(5)]));
+    const legend = within(
+      screen.getByRole("region", { name: t.rota.gridLabel }),
+    ).getAllByRole("listitem");
+    expect(legend.map((item) => item.textContent)).toEqual([
+      t.rota.legendUnread,
+      t.rota.legendNotJoined,
+      t.rota.legendReassigned,
+      t.rota.legendDone,
+    ]);
+  });
+
+  it("a not-joined tile says so, and its sheet sends the join message in WhatsApp", async () => {
+    renderPanel(
+      makeView([
+        tile(5, { state: "notJoined", answer: null, notJoined: [saad] }),
+      ]),
+    );
+    const sheet = await openNotJoined(5);
+    expect(within(sheet).getByText(t.rota.notJoinedYet(["سعد"]))).toBeVisible();
+    const send = within(sheet).getByRole("link", {
+      name: t.rota.sendJoinTo("سعد"),
+    });
+    expect(send).toHaveAttribute(
+      "href",
+      waLink(
+        "971501112233",
+        t.rota.shareMessage("ختمة العائلة", JOIN_LINK, "daily"),
+      ),
+    );
+    expect(send).toHaveAttribute("target", "_blank");
+    // Every other action stays.
+    expect(
+      within(sheet).getByRole("button", { name: t.rota.assign }),
+    ).toBeVisible();
+    expect(
+      within(sheet).getByRole("button", { name: t.rota.markDone }),
+    ).toBeVisible();
+  });
+
+  it("a not-joined juz' given to someone else names its reader now", async () => {
+    renderPanel(
+      makeView([
+        tile(5, {
+          state: "notJoined",
+          answer: null,
+          readerName: "ليلى",
+          readerId: pid("p9"),
+          notJoined: [layla],
+        }),
+      ]),
+    );
+    const sheet = await openNotJoined(5);
+    expect(within(sheet).getByText(t.rota.holder("سعد"))).toBeVisible();
+    expect(within(sheet).getByText(t.rota.readerNow("ليلى"))).toBeVisible();
+    expect(
+      within(sheet).getByText(t.rota.notJoinedYet(["ليلى"])),
+    ).toBeVisible();
+  });
+
+  it("names both readers of a shared juz', with a button only for the one with a number", async () => {
+    renderPanel(
+      makeView([
+        tile(5, {
+          ...shared,
+          state: "notJoined",
+          answer: null,
+          partnerAnswer: null,
+          notJoined: [saad, layla],
+        }),
+      ]),
+    );
+    const sheet = await openNotJoined(5);
+    expect(
+      within(sheet).getByText(t.rota.notJoinedYet(["سعد", "ليلى"])),
+    ).toBeVisible();
+    expect(within(sheet).getAllByRole("link")).toHaveLength(1);
+    expect(
+      within(sheet).getByRole("link", { name: t.rota.sendJoinTo("سعد") }),
+    ).toBeVisible();
+  });
+
+  it("with no join link, the sheet only says who hasn't joined", async () => {
+    const view = makeView([
+      tile(5, { state: "notJoined", answer: null, notJoined: [saad] }),
+    ]);
+    renderPanel({ ...view, join: { ...view.join, joinLink: null } });
+    const sheet = await openNotJoined(5);
+    expect(within(sheet).getByText(t.rota.notJoinedYet(["سعد"]))).toBeVisible();
+    expect(within(sheet).queryByRole("link")).toBeNull();
   });
 });

@@ -52,6 +52,7 @@ const tile = {
   partnerName: null,
   partnerAnswer: null,
   doneByName: null,
+  notJoined: [],
 };
 const today = {
   day: {
@@ -65,6 +66,7 @@ const today = {
   paused: false,
   archived: false,
   setupDone: true,
+  join: { title: "ختمة العائلة", daysKind: "daily", joinLink: null },
   tiles: [tile],
   participants: [{ id: "p1", name: "أم خالد", isMe: false, doneToday: false }],
 };

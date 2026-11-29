@@ -39,6 +39,9 @@
   --bad-soft: #fbe9e7;
   --info: #2b6390;
   --info-soft: #e5eff7;
+  /* A rota juz' whose reader hasn't joined (the website's token). */
+  --invite: #3a78ad;
+  --invite-soft: #e1ecf5;
   --chart-1: #1f5a45;
   --sidebar: #133a2d;
   --sidebar-foreground: #dbe7e1;
@@ -78,6 +81,8 @@
   --bad-soft: #351714;
   --info: #84b6dc;
   --info-soft: #152633;
+  --invite: #7fb2dd;
+  --invite-soft: #172a3a;
   --chart-1: #5fbb96;
   --sidebar: #0c1311;
   --sidebar-foreground: #c8d5cf;
@@ -117,6 +122,8 @@
   --color-bad-soft: var(--bad-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-invite: var(--invite);
+  --color-invite-soft: var(--invite-soft);
   --color-chart-1: var(--chart-1);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
