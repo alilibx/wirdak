@@ -1505,7 +1505,9 @@ async function silencedReader(t: T) {
   const s = await setup(t, [{ slot: 1 }]);
   const day = await startDay(t, s);
   const a = s.participants[0]!;
-  await t.run((ctx) => ctx.db.patch(a, { missCount: 5, silencedAt: 3 }));
+  await t.run((ctx) =>
+    ctx.db.patch(a, { missCount: 5, silencedAt: 3, missWarnedAt: 2 }),
+  );
   return { s, day, a };
 }
 
@@ -1521,6 +1523,49 @@ test("a silenced reader's message says their messages are stopped, and turns not
     missCount: 5,
     lastReplyAt: Date.now(),
   });
+});
+
+test("someone the old silence rule stopped comes back with any reply, as that rule promised", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, [{ slot: 1 }]);
+  await startDay(t, s);
+  const a = s.participants[0]!;
+  // Stopped for days without a reply: no warning of the miss rule went out.
+  await t.run((ctx) => ctx.db.patch(a, { silencedAt: 3, silentDays: 7 }));
+  await send(t, phoneOf(0), "السلام عليكم");
+  expect(await participant(t, a)).toMatchObject({
+    silencedAt: null,
+    silentDays: 0,
+    lastReplyAt: Date.now(),
+  });
+  // Answered as anyone else, not with the stopped notice.
+  expect(sent.map((m) => m.body)).toEqual([helpText]);
+});
+
+test("the stopped notice ignores ended khatmas: one that ended doesn't count as listening", async () => {
+  const t = convexTest(schema, modules);
+  const running = await setup(t, [{ slot: 1 }], { name: "الجارية" });
+  const ended = await setup(t, [{ slot: 2 }], {
+    name: "المنتهية",
+    joinCode: "JNC567",
+    organizerId: running.personId,
+  });
+  await startDay(t, running);
+  await t.run(async (ctx) => {
+    await ctx.db.patch(running.participants[0]!, {
+      silencedAt: 3,
+      missWarnedAt: 2,
+    });
+    const k = await ctx.db.get(ended.khatmaId);
+    await ctx.db.patch(ended.khatmaId, {
+      rota: { ...k!.rota!, archivedAt: 1 },
+    });
+  });
+  for (const text of ["السلام عليكم", "ليس بعد"]) {
+    sent = [];
+    await send(t, phoneOf(0), text);
+    expect(sent.map((m) => m.body)).toEqual([`*الجارية*\n${silencedText}`]);
+  }
 });
 
 test("a silenced reader's «أتممت» tap still records the read, and says they're stopped", async () => {
@@ -1622,7 +1667,9 @@ test("a reader silenced in one khatma still answers another as usual", async () 
   });
   await startDay(t, first);
   const day = await startDay(t, second);
-  await t.run((ctx) => ctx.db.patch(first.participants[0]!, { silencedAt: 3 }));
+  await t.run((ctx) =>
+    ctx.db.patch(first.participants[0]!, { silencedAt: 3, missWarnedAt: 2 }),
+  );
   await send(t, phoneOf(0), "ليس بعد");
   expect(sent.map((m) => m.body)).toEqual([
     `*الثانية*\n${notYetText("4 عصراً")}`,
@@ -1754,7 +1801,12 @@ test("media from a rota phone counts as a reply and gets no answer", async () =>
   const s = await setup(t, [{ slot: 1 }]);
   const a = s.participants[0]!;
   await t.run((ctx) =>
-    ctx.db.patch(a, { missCount: 4, silencedAt: 3, lastReplyAt: 2 }),
+    ctx.db.patch(a, {
+      missCount: 4,
+      silencedAt: 3,
+      missWarnedAt: 2,
+      lastReplyAt: 2,
+    }),
   );
   await send(t, phoneOf(0), "", { media: true });
   // A reply never turns messages stopped after missed ajza' back on.

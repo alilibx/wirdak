@@ -111,6 +111,7 @@ const organizer = {
   joined: false,
   stopped: false,
   silenced: false,
+  silencedNoReply: false,
 };
 const people = {
   title: "ختمة العائلة",

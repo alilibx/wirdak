@@ -1136,6 +1136,22 @@ test("«أعد الرسائل إليه» turns a silenced reader's messages back
   expect(await resume(silenced)).toEqual({ error: "not_found" });
 });
 
+test("people tells a stop after missed ajza' from one by the old silence rule", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const missed = participantId(await add(t, s));
+  const quiet = participantId(await add(t, s));
+  await t.run(async (ctx) => {
+    await ctx.db.patch(missed, { silencedAt: NOW, missWarnedAt: NOW - 1 });
+    await ctx.db.patch(quiet, { silencedAt: NOW });
+  });
+  const view = await people(t, s);
+  const of = (id: Id<"rotaParticipants">) =>
+    view?.participants.find((p) => p.id === id);
+  expect(of(missed)).toMatchObject({ silenced: true, silencedNoReply: false });
+  expect(of(quiet)).toMatchObject({ silenced: true, silencedNoReply: true });
+});
+
 test("only an organizer with People turns messages back on, and not on an archived khatma", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);

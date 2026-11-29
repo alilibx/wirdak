@@ -4,7 +4,9 @@ import { internal } from "./_generated/api";
 import type { DataModel, Id } from "./_generated/dataModel";
 import { DEFAULT_GRACE } from "./lib/grace";
 import type { RotaMessages } from "./lib/rota";
+import { joinText } from "./lib/rotaJoin";
 import { missWarningText } from "./lib/rotaTemplates";
+import { enqueue } from "./rotaOutbox";
 import schema from "./schema";
 
 /**
@@ -66,6 +68,7 @@ async function setup(
       grace: DEFAULT_GRACE.none,
       creatorPersonId: personId,
       inviteCode: "code",
+      joinCode: "JNC234",
       completedRounds: 0,
       createdAt: 0,
       kind: "rota",
@@ -118,29 +121,45 @@ async function setup(
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 
-async function tickAt(t: T, s: Setup, local: string) {
-  vi.setSystemTime(dubai(local));
-  await t.mutation(internal.rotaDays.tick, { khatmaId: s.khatmaId });
-}
-
 /**
- * What `deliver` does with each queued miss warning, without the HTTP call:
- * sends it when `plan` says it can go (marking it sent), else skips it.
+ * What `deliver` does with each queued row of these kinds, without the HTTP
+ * call: when `plan` says it can go, marks it sent and reports the send's
+ * result (`delivered`); else skips it.
  */
-async function deliverWarnings(t: T) {
+async function deliverRows(
+  t: T,
+  which: (kind: string) => boolean,
+  delivered = true,
+) {
   const rows = await t.run(async (ctx) =>
     (await ctx.db.query("rotaOutbox").collect()).filter(
-      (r) => r.kind === "missWarning" && r.sentAt === null && !r.skippedAt,
+      (r) => which(r.kind) && r.sentAt === null && r.skippedAt === null,
     ),
   );
   for (const row of rows) {
     const plan = await t.query(internal.rotaOutbox.plan, { outboxId: row._id });
+    // Held for quiet hours: it waits, and a later tick tries again.
+    if (plan && "retryAt" in plan) continue;
     if (plan && "phone" in plan) {
       await t.mutation(internal.rotaOutbox.markSent, { outboxId: row._id });
+      await t.mutation(internal.rotaOutbox.afterSend, {
+        outboxId: row._id,
+        delivered,
+      });
     } else {
       await t.mutation(internal.rotaOutbox.markSkipped, { outboxId: row._id });
     }
   }
+}
+
+const deliverWarnings = (t: T, delivered = true) =>
+  deliverRows(t, (kind) => kind === "missWarning", delivered);
+
+/** Ticks the khatma at a Dubai time; the juz' messages it queues reach their readers. */
+async function tickAt(t: T, s: Setup, local: string) {
+  vi.setSystemTime(dubai(local));
+  await t.mutation(internal.rotaDays.tick, { khatmaId: s.khatmaId });
+  await deliverRows(t, (kind) => kind !== "missWarning");
 }
 
 /**
@@ -278,11 +297,85 @@ test("a juz' given to someone else is the new reader's miss, not the holder's", 
   await t.run(async (ctx) => {
     await ctx.db.patch(two._id, { readerId: other, reassignedAt: 1 });
     await ctx.db.patch(three._id, { doneAt: 1 });
+    await enqueue(ctx, {
+      khatmaId: s.khatmaId,
+      participantId: other!,
+      dayId: day._id,
+      kind: "assigned",
+      juz: [2],
+      number: day.number,
+    });
   });
+  await tickAt(t, s, "2027-01-16T12:00"); // the reassignment reaches them
   await runDays(t, s, 17, 17);
   // The holder had nothing left to read that day; the other reader left juz' 2 unread.
   expect(await misses(t, holder!)).toBe(0);
   expect(await misses(t, other!)).toBe(1);
+});
+
+test("a juz' reassigned late at night, whose message waited for quiet hours to end and never went, is nobody's miss", async () => {
+  const t = convexTest(schema, modules);
+  await setSetting(t, "rotaAssignDuringQuiet", false);
+  const s = await setup(t, [{ slot: 2 }, { slot: 3 }]);
+  const [holder, other] = s.participants;
+  await runDays(t, s, 16, 16);
+  const day = await dayOn(t, s, "2027-01-16");
+  const two = await readOf(t, day._id, 2);
+  const three = await readOf(t, day._id, 3);
+  vi.setSystemTime(dubai("2027-01-16T23:30"));
+  await t.run(async (ctx) => {
+    await ctx.db.patch(two._id, { readerId: other, reassignedAt: Date.now() });
+    await ctx.db.patch(three._id, { doneAt: 1 });
+    await enqueue(ctx, {
+      khatmaId: s.khatmaId,
+      participantId: other!,
+      dayId: day._id,
+      kind: "assigned",
+      juz: [2],
+      number: day.number,
+    });
+  });
+  await tickAt(t, s, "2027-01-16T23:45"); // still quiet hours: it waits
+  await runDays(t, s, 17, 17); // the day closed first, so it's skipped
+  const assigned = await t.run(async (ctx) =>
+    (await ctx.db.query("rotaOutbox").collect()).find(
+      (r) => r.kind === "assigned",
+    ),
+  );
+  expect(assigned?.skippedAt).not.toBeNull();
+  expect(await misses(t, holder!)).toBe(0);
+  expect(await misses(t, other!)).toBe(0);
+});
+
+test("a juz' whose message failed to send is no miss", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, [{ slot: 2 }]);
+  const [id] = s.participants;
+  await t.run((ctx) => ctx.db.patch(id!, { missCount: 2 }));
+  vi.setSystemTime(dubai("2027-01-16T08:00"));
+  await t.mutation(internal.rotaDays.tick, { khatmaId: s.khatmaId });
+  await deliverRows(t, (kind) => kind === "juz", false);
+  await runDays(t, s, 17, 17);
+  // Told of nothing and read nothing: the day says nothing either way.
+  expect(await misses(t, id!)).toBe(2);
+});
+
+test("a welcome that named today's juz' tells the reader of it", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, [{ slot: 2, joinedAt: null }]);
+  const [id] = s.participants;
+  await tickAt(t, s, "2027-01-16T08:00");
+  vi.setSystemTime(dubai("2027-01-16T10:00"));
+  await t.mutation(internal.rotaInbound.handle, {
+    phone: "+971500000100",
+    text: joinText("ختمة", "JNC234"),
+    now: Date.now(),
+  });
+  const day = await dayOn(t, s, "2027-01-16");
+  expect((await readOf(t, day._id, 2)).toldIds).toEqual([id]);
+  // Still, a day that began before they joined isn't counted; the next one is.
+  await runDays(t, s, 17, 18);
+  expect(await misses(t, id!)).toBe(1);
 });
 
 test("a holder with nothing to read keeps their count as it was", async () => {
@@ -486,6 +579,55 @@ test("nobody is stopped before a warning reached them: the warnings go on, each 
   p = await participant(t, id!);
   expect(p.silencedAt).toBe(dubai("2027-01-24T08:00"));
   expect((await organizerNotes(t, s, "rotaMissStopped"))[0]?.count).toBe(8);
+});
+
+test("a warning that couldn't go tells the organizers once a streak, so they can reach the reader", async () => {
+  const t = convexTest(schema, modules);
+  // No window and no template: every warning is dropped.
+  const s = await setup(t, [{ slot: 2 }]);
+  const [id] = s.participants;
+  await runDays(t, s, 16, 19); // the third miss: its warning can't go
+  let told = await organizerNotes(t, s, "rotaMissUnwarned");
+  expect(told).toHaveLength(1);
+  expect(told[0]).toMatchObject({ name: "قارئ 1", count: 3 });
+  expect((await participant(t, id!)).missUnwarnedAt).not.toBeNull();
+  await runDays(t, s, 20, 22); // more dropped warnings: no more notes
+  expect(await organizerNotes(t, s, "rotaMissUnwarned")).toHaveLength(1);
+
+  // A day read starts a new streak, which may tell them again.
+  await markRead(t, s, "2027-01-22", 8);
+  await runDays(t, s, 23, 23);
+  expect(await participant(t, id!)).toMatchObject({
+    missCount: 0,
+    missUnwarnedAt: null,
+  });
+  await runDays(t, s, 24, 26);
+  told = await organizerNotes(t, s, "rotaMissUnwarned");
+  expect(told.map((n) => n.count)).toEqual([3, 3]);
+});
+
+test("a warning whose send failed leaves the streak unwarned: no stop, and the organizers hear", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, [{ slot: 2 }], { missStopCount: 3 });
+  await openWindow(t);
+  const [id] = s.participants;
+  for (const d of [16, 17, 18, 19]) {
+    await tickAt(t, s, `2027-01-${d}T08:00`);
+    await deliverWarnings(t, false);
+  }
+  const p = await participant(t, id!);
+  expect(p.missCount).toBe(3);
+  expect(p.missWarnedAt ?? null).toBeNull();
+  expect(p.silencedAt ?? null).toBeNull();
+  expect(await organizerNotes(t, s, "rotaMissWarned")).toEqual([]);
+  expect(await organizerNotes(t, s, "rotaMissUnwarned")).toHaveLength(1);
+
+  // The next warning goes through; the miss after it stops them.
+  await runDays(t, s, 20, 20);
+  expect((await participant(t, id!)).missWarnedAt).not.toBeNull();
+  expect(await organizerNotes(t, s, "rotaMissWarned")).toHaveLength(1);
+  await runDays(t, s, 21, 21);
+  expect((await participant(t, id!)).silencedAt).not.toBeNull();
 });
 
 test("a lowered count stops nobody without a warning sent in this streak", async () => {

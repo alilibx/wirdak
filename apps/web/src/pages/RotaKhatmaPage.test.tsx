@@ -197,6 +197,7 @@ const withState = (p: Person) => ({
   joined: true,
   stopped: false,
   silenced: false,
+  silencedNoReply: false,
   heldSlots: p.juz.length,
   shared: [] as number[],
   ...p,

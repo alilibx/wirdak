@@ -85,6 +85,7 @@ test("notes about a participant's own messages stay off WhatsApp", () => {
     "rotaSilenced",
     "rotaStopped",
     "rotaMissWarned",
+    "rotaMissUnwarned",
     "rotaMissStopped",
     "rotaEnabled",
     "coOrganizerNow",

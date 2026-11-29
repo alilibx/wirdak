@@ -415,6 +415,16 @@ test("notes about how people are doing reach co-organizers with People, never th
   // day 1 starts, and a week later closes with neither juz' read
   vi.setSystemTime(MORNING);
   await t.mutation(internal.rotaDays.tick, { khatmaId: khatma._id });
+  // their juz' messages reach them
+  for (const row of await t.run((ctx) =>
+    ctx.db.query("rotaOutbox").collect(),
+  )) {
+    await t.mutation(internal.rotaOutbox.markSent, { outboxId: row._id });
+    await t.mutation(internal.rotaOutbox.afterSend, {
+      outboxId: row._id,
+      delivered: true,
+    });
+  }
   vi.setSystemTime(MORNING + 7 * 86_400_000);
   await t.mutation(internal.rotaDays.tick, { khatmaId: khatma._id });
   // the first one's warning goes out
@@ -426,6 +436,10 @@ test("notes about how people are doing reach co-organizers with People, never th
   expect(warnings).toHaveLength(1);
   await t.mutation(internal.rotaOutbox.markSent, {
     outboxId: warnings[0]!._id,
+  });
+  await t.mutation(internal.rotaOutbox.afterSend, {
+    outboxId: warnings[0]!._id,
+    delivered: true,
   });
   // someone not on the list asks to join, and a participant sends «إيقاف»
   await t.mutation(internal.rotaInbound.handle, {

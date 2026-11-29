@@ -34,6 +34,7 @@ const reader = (n: number) => ({
   joined: true,
   stopped: false,
   silenced: false,
+  silencedNoReply: false,
   isOrganizer: false,
   isCoOrganizer: false,
   hasAccount: false,

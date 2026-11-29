@@ -360,6 +360,57 @@ export async function welcomeGoesNow(
 }
 
 /**
+ * The reads a welcome sent now names: their unread ones on the day dated
+ * today, if it's open and the khatma is set up; null with none.
+ */
+export async function welcomeReads(
+  ctx: QueryCtx,
+  khatma: Doc<"khatmas">,
+  participant: Participant,
+  now: number,
+): Promise<{ day: Doc<"rotaDays">; reads: Doc<"rotaReads">[] } | null> {
+  const rota = khatma.rota;
+  if (!rota || rota.setupDoneAt === null) return null;
+  const day = await openDayToday(ctx, khatma._id, rota.timeZone, now);
+  if (!day) return null;
+  const asReader = await ctx.db
+    .query("rotaReads")
+    .withIndex("by_reader_day", (q) =>
+      q.eq("readerId", participant._id).eq("dayId", day._id),
+    )
+    .collect();
+  const asPartner = await ctx.db
+    .query("rotaReads")
+    .withIndex("by_partner_day", (q) =>
+      q.eq("partnerId", participant._id).eq("dayId", day._id),
+    )
+    .collect();
+  // A shared juz' reassigned to its own partner is in both.
+  const reads = [
+    ...new Map(
+      [...asReader, ...asPartner]
+        .filter((r) => r.doneAt === null && readsFor(r, participant._id))
+        .map((r) => [r._id, r]),
+    ).values(),
+  ].sort((a, b) => a.juz - b.juz);
+  return reads.length > 0 ? { day, reads } : null;
+}
+
+/** Records that a message about these reads reached `participantId`: only then can they miss them. */
+export async function markTold(
+  ctx: MutationCtx,
+  reads: Doc<"rotaReads">[],
+  participantId: Id<"rotaParticipants">,
+): Promise<void> {
+  for (const r of reads) {
+    const told = r.toldIds ?? [];
+    if (!told.includes(participantId)) {
+      await ctx.db.patch(r._id, { toldIds: [...told, participantId] });
+    }
+  }
+}
+
+/**
  * The welcome for a member who has just joined: today's juz' with the buttons
  * when a day dated today is open and has unread reads for them (a shared juz'
  * names its other reader), else when their next reading day comes. Free-form:
@@ -380,46 +431,24 @@ export async function welcomeMessage(
       text: titled(khatma, welcomeText(participant.name, title, "notStarted")),
     };
   }
-  const last = await openDayToday(ctx, khatma._id, rota.timeZone, now);
-  if (last) {
-    const dayId = last._id;
-    const asReader = await ctx.db
-      .query("rotaReads")
-      .withIndex("by_reader_day", (q) =>
-        q.eq("readerId", participant._id).eq("dayId", dayId),
-      )
-      .collect();
-    const asPartner = await ctx.db
-      .query("rotaReads")
-      .withIndex("by_partner_day", (q) =>
-        q.eq("partnerId", participant._id).eq("dayId", dayId),
-      )
-      .collect();
-    // A shared juz' reassigned to its own partner is in both.
-    const reads = [
-      ...new Map(
-        [...asReader, ...asPartner]
-          .filter((r) => r.doneAt === null && readsFor(r, participant._id))
-          .map((r) => [r._id, r]),
-      ).values(),
-    ].sort((a, b) => a.juz - b.juz);
-    if (reads.length > 0) {
-      const names = await participantNames(ctx, khatma._id);
-      const partners = partnerMap(partnersIn(reads, participant._id, names));
-      const juz = reads.map((r) => r.juz);
-      const text = `${welcomeText(participant.name, title, null)}\n${juzText(juz, last.date, false, partners)}`;
-      const payloads = donePayloads(
-        { dayId: last._id, participantId: participant._id },
-        isStaging(),
-      );
-      return {
-        text: titled(khatma, text),
-        buttons: [
-          { id: payloads.done, title: ROTA_BUTTONS.done },
-          { id: payloads.notYet, title: ROTA_BUTTONS.notYet },
-        ],
-      };
-    }
+  const today = await welcomeReads(ctx, khatma, participant, now);
+  if (today) {
+    const { day, reads } = today;
+    const names = await participantNames(ctx, khatma._id);
+    const partners = partnerMap(partnersIn(reads, participant._id, names));
+    const juz = reads.map((r) => r.juz);
+    const text = `${welcomeText(participant.name, title, null)}\n${juzText(juz, day.date, false, partners)}`;
+    const payloads = donePayloads(
+      { dayId: day._id, participantId: participant._id },
+      isStaging(),
+    );
+    return {
+      text: titled(khatma, text),
+      buttons: [
+        { id: payloads.done, title: ROTA_BUTTONS.done },
+        { id: payloads.notYet, title: ROTA_BUTTONS.notYet },
+      ],
+    };
   }
   const target = await targetDay(ctx, khatma);
   const next =
@@ -652,9 +681,8 @@ export const plan = internalQuery({
  * Claims a row for sending: marks it sent and returns true. Returns false
  * (so the caller must not send) when it was already sent or skipped, or when
  * the participant is no longer reachable since `plan` (a «إيقاف» may land in
- * between); then the row is marked skipped. A miss warning going out is what
- * lets the next miss stop the reader's messages (`missWarnedAt`), and the
- * first of a streak tells the organizers.
+ * between); then the row is marked skipped. What a message changes once it
+ * reached the reader waits for `afterSend`.
  */
 export const markSent = internalMutation({
   args: { outboxId: v.id("rotaOutbox") },
@@ -662,18 +690,92 @@ export const markSent = internalMutation({
     const row = await ctx.db.get(args.outboxId);
     if (!row || row.sentAt !== null || row.skippedAt !== null) return false;
     const now = Date.now();
-    const participant = await ctx.db.get(row.participantId);
-    if (!reachable(participant)) {
+    if (!reachable(await ctx.db.get(row.participantId))) {
       await ctx.db.patch(args.outboxId, { skippedAt: now });
       return false;
     }
     await ctx.db.patch(args.outboxId, { sentAt: now });
-    if (row.kind === "missWarning") await warned(ctx, participant, row, now);
     return true;
   },
 });
 
-/** Records that a miss warning went out; the first of a streak tells the organizers. */
+/**
+ * Marks a row skipped, unless it was already sent or skipped. A miss warning
+ * that still holds (the reader is reachable and the count unchanged) couldn't
+ * go, outside the window with no template: the organizers hear of it.
+ */
+export const markSkipped = internalMutation({
+  args: { outboxId: v.id("rotaOutbox") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.outboxId);
+    if (!row || row.sentAt !== null || row.skippedAt !== null) return;
+    await ctx.db.patch(args.outboxId, { skippedAt: Date.now() });
+    if (row.kind === "missWarning") await unwarned(ctx, row);
+  },
+});
+
+/**
+ * After the WhatsApp call for a row: whether it reached the reader. A juz',
+ * reassignment, reminder or welcome that did tells them of its reads, so
+ * they can miss them. A miss warning that did lets the next miss stop the
+ * messages (`missWarnedAt`), and the first of a streak tells the organizers;
+ * one that failed leaves the streak unwarned, and the organizers hear of it.
+ */
+export const afterSend = internalMutation({
+  args: { outboxId: v.id("rotaOutbox"), delivered: v.boolean() },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.outboxId);
+    if (!row || row.sentAt === null) return;
+    const participant = await ctx.db.get(row.participantId);
+    if (!participant) return;
+    if (row.kind === "missWarning") {
+      if (args.delivered) await warned(ctx, participant, row, Date.now());
+      else await unwarned(ctx, row);
+      return;
+    }
+    if (!args.delivered) return;
+    await markTold(
+      ctx,
+      await toldReads(ctx, row, participant),
+      participant._id,
+    );
+  },
+});
+
+/** The reads a sent row told its participant about. */
+async function toldReads(
+  ctx: QueryCtx,
+  row: Doc<"rotaOutbox">,
+  participant: Participant,
+): Promise<Doc<"rotaReads">[]> {
+  if (row.kind === "welcome") {
+    const khatma = await ctx.db.get(row.khatmaId);
+    if (!khatma) return [];
+    return (
+      (await welcomeReads(ctx, khatma, participant, Date.now()))?.reads ?? []
+    );
+  }
+  if (
+    row.dayId === null ||
+    (row.kind !== "juz" && row.kind !== "assigned" && row.kind !== "reminder")
+  ) {
+    return [];
+  }
+  const dayId = row.dayId;
+  const reads = await Promise.all(
+    row.juz.map((juz) =>
+      ctx.db
+        .query("rotaReads")
+        .withIndex("by_day_juz", (q) => q.eq("dayId", dayId).eq("juz", juz))
+        .first(),
+    ),
+  );
+  return reads.filter(
+    (r): r is Doc<"rotaReads"> => r !== null && readsFor(r, participant._id),
+  );
+}
+
+/** Records that a miss warning reached the reader; the first of a streak tells the organizers. */
 async function warned(
   ctx: MutationCtx,
   participant: Participant,
@@ -682,29 +784,50 @@ async function warned(
 ): Promise<void> {
   const first = participant.missWarnedAt == null;
   await ctx.db.patch(participant._id, { missWarnedAt: now });
-  const khatma = first ? await ctx.db.get(row.khatmaId) : null;
+  if (first) await tellOrganizers(ctx, participant, row, "rotaMissWarned");
+}
+
+/**
+ * A miss warning that couldn't reach the reader, while it still holds: the
+ * organizers hear once a streak (`missUnwarnedAt`), so someone can reach them.
+ */
+async function unwarned(
+  ctx: MutationCtx,
+  row: Doc<"rotaOutbox">,
+): Promise<void> {
+  const participant = await ctx.db.get(row.participantId);
+  if (
+    !reachable(participant) ||
+    participant.missUnwarnedAt != null ||
+    (participant.missCount ?? 0) !== row.miss?.count
+  ) {
+    return;
+  }
+  const khatma = await ctx.db.get(row.khatmaId);
+  if (!khatma?.rota || khatma.rota.archivedAt !== null) return;
+  await ctx.db.patch(participant._id, { missUnwarnedAt: Date.now() });
+  await tellOrganizers(ctx, participant, row, "rotaMissUnwarned");
+}
+
+async function tellOrganizers(
+  ctx: MutationCtx,
+  participant: Participant,
+  row: Doc<"rotaOutbox">,
+  kind: "rotaMissWarned" | "rotaMissUnwarned",
+): Promise<void> {
+  const khatma = await ctx.db.get(row.khatmaId);
   if (!khatma) return;
   for (const r of await organizerRecipients(ctx, khatma, "people")) {
     await notify(ctx, {
       personId: r.personId,
       khatmaId: khatma._id,
-      kind: "rotaMissWarned",
+      kind,
       name: participant.name,
       count: row.miss?.count ?? participant.missCount ?? 0,
       whatsappOff: r.whatsappOff,
     });
   }
 }
-
-/** Marks a row skipped, unless it was already sent or skipped. */
-export const markSkipped = internalMutation({
-  args: { outboxId: v.id("rotaOutbox") },
-  handler: async (ctx, args) => {
-    const row = await ctx.db.get(args.outboxId);
-    if (!row || row.sentAt !== null || row.skippedAt !== null) return;
-    await ctx.db.patch(args.outboxId, { skippedAt: Date.now() });
-  },
-});
 
 /**
  * Sends one queued message, once. Marked sent before sending, so a retried
@@ -729,14 +852,21 @@ export const deliver = internalAction({
     }
     if (!(await ctx.runMutation(internal.rotaOutbox.markSent, args))) return;
     const { phone, message, fallback } = plan;
+    let delivered: boolean;
     if ("name" in message) {
-      const sent = await sendWhatsAppTemplate(phone, message);
-      if (!sent && fallback) await sendWhatsAppTemplate(phone, fallback);
+      delivered = await sendWhatsAppTemplate(phone, message);
+      if (!delivered && fallback) {
+        delivered = await sendWhatsAppTemplate(phone, fallback);
+      }
     } else if (message.buttons) {
-      await sendWhatsAppButtons(phone, message.text, message.buttons);
+      delivered = await sendWhatsAppButtons(phone, message.text, message.buttons);
     } else {
-      await sendWhatsAppText(phone, message.text);
+      delivered = await sendWhatsAppText(phone, message.text);
     }
+    await ctx.runMutation(internal.rotaOutbox.afterSend, {
+      ...args,
+      delivered,
+    });
   },
 });
 

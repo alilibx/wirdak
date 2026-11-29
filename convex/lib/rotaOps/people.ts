@@ -127,6 +127,11 @@ type PersonState = {
   stopped: boolean;
   /** Wirdak stopped messaging them after missed ajza' in a row, until an organizer turns it back on. */
   silenced: boolean;
+  /**
+   * Stopped by the old silence rule instead (days without a reply, so no
+   * `missWarnedAt`): any message of theirs turns it back on too.
+   */
+  silencedNoReply: boolean;
   /** They run the khatma, so nobody can take them out of it. */
   isOrganizer: boolean;
   /** The owner named them a co-organizer: only the owner can take them out. */
@@ -233,6 +238,7 @@ function personState(
     joined: p.joinedAt != null,
     stopped: p.stoppedAt != null,
     silenced: p.silencedAt != null,
+    silencedNoReply: p.silencedAt != null && p.missWarnedAt == null,
     hasAccount: withAccount.has(p._id),
   };
 }
@@ -1040,6 +1046,7 @@ export async function resumeMessages(
     silencedAt: null,
     missCount: 0,
     missWarnedAt: null,
+    missUnwarnedAt: null,
     resumedAt: Date.now(),
   });
   return { ok: true, changed: true, stillStopped };

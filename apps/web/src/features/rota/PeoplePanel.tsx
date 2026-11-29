@@ -264,7 +264,13 @@ function PersonSheet({
                 {person.isMe ? t.rota.resumeMessagesMe : t.rota.resumeMessages}
               </span>
               <span className="block text-base font-normal">
-                {person.isMe ? t.rota.resumeHintMe : t.rota.resumeHint}
+                {person.silencedNoReply
+                  ? person.isMe
+                    ? t.rota.resumeHintNoReplyMe
+                    : t.rota.resumeHintNoReply
+                  : person.isMe
+                    ? t.rota.resumeHintMe
+                    : t.rota.resumeHint}
               </span>
             </span>
           </Button>

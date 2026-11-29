@@ -39,6 +39,7 @@ const state = {
   joined: false,
   stopped: false,
   silenced: false,
+  silencedNoReply: false,
   isOrganizer: false,
   isCoOrganizer: false,
   hasAccount: false,
@@ -393,6 +394,28 @@ describe("PeoplePanel", () => {
     expect(screen.getByRole("status")).not.toHaveTextContent(
       t.rota.resumed("منى"),
     );
+  });
+
+  it("someone the old silence rule stopped gets a hint about replies, not missed ajza'", async () => {
+    const view = makeView();
+    view.participants[1] = {
+      ...shown,
+      ...held([2]),
+      silenced: true,
+      silencedNoReply: true,
+    };
+    m.view = view;
+    const user = userEvent.setup();
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    await user.click(screen.getByRole("button", { name: /منى/ }));
+    const sheet = screen.getByRole("dialog");
+    expect(
+      within(sheet).getByText(t.rota.resumeHintNoReply),
+    ).toBeInTheDocument();
+    expect(within(sheet).queryByText(t.rota.resumeHint)).toBeNull();
+    expect(
+      within(sheet).getByRole("button", { name: /أعد الرسائل إليه/ }),
+    ).toBeInTheDocument();
   });
 
   it("offers no «أعد الرسائل إليه» to someone whose messages weren't stopped", async () => {

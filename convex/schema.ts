@@ -210,6 +210,7 @@ export default defineSchema({
       v.literal("rotaSilenced"),
       v.literal("rotaStopped"),
       v.literal("rotaMissWarned"),
+      v.literal("rotaMissUnwarned"),
       v.literal("rotaMissStopped"),
       v.literal("rotaEnabled"),
       v.literal("coOrganizerNow"),
@@ -261,6 +262,11 @@ export default defineSchema({
      * does. Nobody is stopped without one.
      */
     missWarnedAt: v.optional(nullableNumber),
+    /**
+     * When the organizers were told that a miss warning of this streak couldn't
+     * reach them; null until then. Once per streak.
+     */
+    missUnwarnedAt: v.optional(nullableNumber),
     /**
      * When their messages last came back (an organizer's «أعد الرسائل إليه»,
      * or their join message after «إيقاف»): a day that started before it isn't
@@ -382,6 +388,11 @@ export default defineSchema({
     partnerNotYetAt: v.optional(nullableNumber),
     /** Readers who answered «أتممت» after the juz' was already done. */
     thankedIds: v.optional(v.array(v.id("rotaParticipants"))),
+    /**
+     * Readers a message about this juz' reached that day (the juz' message, a
+     * reassignment, the reminder or a welcome): only they can miss it.
+     */
+    toldIds: v.optional(v.array(v.id("rotaParticipants"))),
   })
     .index("by_day_juz", ["dayId", "juz"])
     .index("by_reader_day", ["readerId", "dayId"])

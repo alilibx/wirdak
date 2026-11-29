@@ -58,6 +58,7 @@ export const NOTE_TEMPLATES: Record<NoteKind, string | null> = {
   rotaSilenced: null,
   rotaStopped: null,
   rotaMissWarned: null,
+  rotaMissUnwarned: null,
   rotaMissStopped: null,
   // An announcement of a new feature, which Meta would count as marketing.
   rotaEnabled: null,
@@ -145,6 +146,7 @@ function noteParams(note: NoteTextInput, now: number): string[] {
     case "rotaSilenced":
     case "rotaStopped":
     case "rotaMissWarned":
+    case "rotaMissUnwarned":
     case "rotaMissStopped":
     case "rotaEnabled":
     case "coOrganizerNow":

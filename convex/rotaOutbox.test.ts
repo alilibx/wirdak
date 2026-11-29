@@ -1000,3 +1000,107 @@ test("the reader's welcome names the partner too", async () => {
     "أجزاؤكم ليوم الجمعة 15 يناير هي 2 (مشترك مع هدى) و3 (مشترك مع هدى). انقروا",
   );
 });
+
+// ---------------------------------------------------------------------------
+// What a message changes once it reached the reader (ADA-388)
+
+const toldIds = (t: T, ids: Ids) =>
+  t.run(async (ctx) =>
+    (
+      await ctx.db
+        .query("rotaReads")
+        .withIndex("by_day_juz", (q) => q.eq("dayId", ids.dayId))
+        .collect()
+    ).map((r) => r.toldIds ?? []),
+  );
+
+/** Every WhatsApp call from here on is refused (a 4xx, never retried). */
+const failSends = () =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{}", { status: 400 })),
+  );
+
+test("a juz' message that went out tells the reader of its ajza'; one that failed doesn't", async () => {
+  const t = convexTest(schema, modules);
+  const ids = await setup(t, { windowOpen: true });
+  const outboxId = (await queue(t, ids))!;
+  await t.action(internal.rotaOutbox.deliver, { outboxId });
+  expect(sent).toHaveLength(1);
+  expect(await toldIds(t, ids)).toEqual([
+    [ids.participantId],
+    [ids.participantId],
+  ]);
+
+  const t2 = convexTest(schema, modules);
+  const ids2 = await setup(t2, { windowOpen: true });
+  const failed = (await queue(t2, ids2))!;
+  failSends();
+  await t2.action(internal.rotaOutbox.deliver, { outboxId: failed });
+  expect(await toldIds(t2, ids2)).toEqual([[], []]);
+});
+
+/** A miss warning at 3 of 5 for the participant, whose count is 3. */
+async function queueWarning(t: T, ids: Ids) {
+  await t.run((ctx) => ctx.db.patch(ids.participantId, { missCount: 3 }));
+  return (await t.run((ctx) =>
+    enqueue(ctx, {
+      khatmaId: ids.khatmaId,
+      participantId: ids.participantId,
+      dayId: ids.dayId,
+      kind: "missWarning",
+      juz: [],
+      number: 1,
+      miss: { count: 3, stopAt: 5 },
+    }),
+  ))!;
+}
+
+const notesOf = (t: T, kind: string) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("notes").collect()).filter((n) => n.kind === kind),
+  );
+
+test("a miss warning counts as given only once WhatsApp took it", async () => {
+  const t = convexTest(schema, modules);
+  const ids = await setup(t, { windowOpen: true });
+  const outboxId = await queueWarning(t, ids);
+  await t.action(internal.rotaOutbox.deliver, { outboxId });
+  expect(sent).toHaveLength(1);
+  const p = await t.run((ctx) => ctx.db.get(ids.participantId));
+  expect(p?.missWarnedAt).not.toBeNull();
+  expect(await notesOf(t, "rotaMissWarned")).toHaveLength(1);
+  expect(await notesOf(t, "rotaMissUnwarned")).toEqual([]);
+});
+
+test("a miss warning whose send failed leaves the streak unwarned, and tells the organizers once", async () => {
+  const t = convexTest(schema, modules);
+  const ids = await setup(t, { windowOpen: true });
+  const outboxId = await queueWarning(t, ids);
+  failSends();
+  await t.action(internal.rotaOutbox.deliver, { outboxId });
+  const p = await t.run((ctx) => ctx.db.get(ids.participantId));
+  expect(p?.missWarnedAt ?? null).toBeNull();
+  expect(p?.missUnwarnedAt).not.toBeNull();
+  expect(await notesOf(t, "rotaMissWarned")).toEqual([]);
+  const told = await notesOf(t, "rotaMissUnwarned");
+  expect(told).toHaveLength(1);
+  expect(told[0]).toMatchObject({ name: "سارة", count: 3 });
+});
+
+test("a miss warning dropped outside the window tells the organizers, unless it no longer holds", async () => {
+  const t = convexTest(schema, modules);
+  const ids = await setup(t);
+  const outboxId = await queueWarning(t, ids);
+  await t.action(internal.rotaOutbox.deliver, { outboxId });
+  expect(sent).toEqual([]);
+  expect(await notesOf(t, "rotaMissUnwarned")).toHaveLength(1);
+
+  // The count moved on before the warning went: nothing to tell.
+  const t2 = convexTest(schema, modules);
+  const ids2 = await setup(t2);
+  const stale = await queueWarning(t2, ids2);
+  await t2.run((ctx) => ctx.db.patch(ids2.participantId, { missCount: 0 }));
+  await t2.action(internal.rotaOutbox.deliver, { outboxId: stale });
+  expect(await notesOf(t2, "rotaMissUnwarned")).toEqual([]);
+});

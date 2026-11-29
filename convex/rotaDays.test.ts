@@ -719,17 +719,21 @@ test("a shared juz' left unread stops both readers' messages at the stop count",
     });
   });
   // The first reader answers every day without reading; neither finishes it.
-  // Each warning goes out as soon as it's queued.
+  // Each message (the juz' message, a warning) reaches them as soon as it's queued.
   for (const d of ["16", "17", "18"]) {
     await tickAt(t, s, `2027-01-${d}T08:00`);
     await t.run((ctx) => ctx.db.patch(first, { lastReplyAt: Date.now() }));
     const unsent = await t.run(async (ctx) =>
       (await ctx.db.query("rotaOutbox").collect()).filter(
-        (r) => r.kind === "missWarning" && r.sentAt === null,
+        (r) => r.sentAt === null && r.skippedAt === null,
       ),
     );
     for (const row of unsent) {
       await t.mutation(internal.rotaOutbox.markSent, { outboxId: row._id });
+      await t.mutation(internal.rotaOutbox.afterSend, {
+        outboxId: row._id,
+        delivered: true,
+      });
     }
   }
   const after = await t.run(async (ctx) => ({

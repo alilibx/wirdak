@@ -346,14 +346,14 @@ describe("RotaSettingsPage", () => {
       ) as HTMLSelectElement;
       expect(picker.value).toBe("5");
       expect(Array.from(picker.options).map((o) => o.textContent)).toEqual([
-        "3 أجزاء",
-        "4 أجزاء",
-        "5 أجزاء",
-        "7 أجزاء",
-        "10 أجزاء",
-        "14 جزءاً",
-        "21 جزءاً",
-        "30 جزءاً",
+        "3 مرات",
+        "4 مرات",
+        "5 مرات",
+        "7 مرات",
+        "10 مرات",
+        "14 مرة",
+        "21 مرة",
+        "30 مرة",
         "لا توقف",
       ]);
       expect(screen.getByText(t.rota.missStopHint)).toBeInTheDocument();
@@ -371,7 +371,7 @@ describe("RotaSettingsPage", () => {
         t.rota.missStopLabel,
       ) as HTMLSelectElement;
       expect(picker.value).toBe("2");
-      expect(picker.options[0]?.textContent).toBe("جزأين");
+      expect(picker.options[0]?.textContent).toBe("مرتين");
     });
 
     it("saves the khatma's own stop count, or «لا توقف», with the message times", async () => {

@@ -72,7 +72,7 @@ const labels: Record<SettingKey, string> = {
   rotaSummaryOn: "ملخص اليوم مفعّل",
   rotaMaxActivePerOrganizer: "أقصى عدد ختمات بالتناوب نشطة لكل منظّم",
   rotaMaxSlotsPerPerson: "أقصى عدد أجزاء لكل قارئ في الختمة بالتناوب",
-  rotaMissStopCount: "أجزاء غير مقروءة متتالية قبل إيقاف رسائل القارئ",
+  rotaMissStopCount: "مرات متتالية لم يقرأ فيها القارئ جزأه قبل إيقاف رسائله",
   rotaMissWarningTemplateOn: "قالب تنبيه الأجزاء غير المقروءة معتمد",
   markDoneForOthersOn: "تسجيل المنظّم جزءاً مقروءاً لغيره",
   markDoneNameOn: "اختيار اسم القارئ عند التسجيل",

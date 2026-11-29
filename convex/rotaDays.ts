@@ -346,7 +346,8 @@ async function sendReminders(
 
 /**
  * Counts the day for each joined participant who had a read to do: a miss
- * when one of their reads is still unread, else their count starts over. What
+ * when one of their reads that a message told them of (`toldIds`) is still
+ * unread, else their count starts over. What
  * they read is what `readsFor` says at the end of the day, so a juz' given to
  * someone else is no longer the holder's, a shared juz' either reader finished
  * is done for both, and one the organizer marked is done. Someone who joined
@@ -386,11 +387,21 @@ async function countMissedDay(
       continue;
     }
     const before = p.missCount ?? 0;
-    const missed = reads.some((r) => readsFor(r, p._id) && r.doneAt === null);
+    // Only a juz' a message told them of can be missed; a day with nothing
+    // they were told of and nothing done says nothing either way.
+    const mine = reads.filter((r) => readsFor(r, p._id));
+    const told = (r: Doc<"rotaReads">) => (r.toldIds ?? []).includes(p._id);
+    const missed = mine.some((r) => r.doneAt === null && told(r));
+    const counted = mine.some((r) => r.doneAt !== null || told(r));
+    if (stopAt !== 0 && !missed && !counted) continue;
     // Off: nothing builds up to stop them when it's turned on again.
     if (stopAt === 0 || !missed) {
-      if (before !== 0 || p.missWarnedAt != null) {
-        await ctx.db.patch(p._id, { missCount: 0, missWarnedAt: null });
+      if (before !== 0 || p.missWarnedAt != null || p.missUnwarnedAt != null) {
+        await ctx.db.patch(p._id, {
+          missCount: 0,
+          missWarnedAt: null,
+          missUnwarnedAt: null,
+        });
       }
       continue;
     }

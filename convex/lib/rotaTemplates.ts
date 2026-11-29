@@ -5,6 +5,8 @@ import {
   juzList,
   juzPhrase,
   juzPhraseGenitive,
+  times,
+  timesInRow,
   type JuzPartners,
 } from "./noteText";
 import { khatmaTitle, type TemplateMessage } from "./whatsappTemplates";
@@ -140,19 +142,6 @@ export function cycleTemplate(khatma: Khatma): TemplateMessage {
     header: khatmaTitle(khatma),
     body: [],
   };
-}
-
-/** «آخر …»: مرة, مرتين, 3 مرات, 11 مرة. */
-function times(n: number): string {
-  if (n === 1) return "مرة";
-  if (n === 2) return "مرتين";
-  const rest = n % 100;
-  return `${toWesternDigits(n)} ${rest >= 3 && rest <= 10 ? "مرات" : "مرة"}`;
-}
-
-/** «عند …»: مرتين متتاليتين, 5 مرات متتالية, 14 مرة متتالية. */
-function timesInRow(n: number): string {
-  return n === 2 ? "مرتين متتاليتين" : `${times(n)} متتالية`;
 }
 
 /**

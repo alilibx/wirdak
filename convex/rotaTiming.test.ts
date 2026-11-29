@@ -330,6 +330,16 @@ test("a reader who never answers is counted once, when the window ends", async (
   const s = await setup(t);
   await tickAt(t, s, "2027-01-16T00:00");
   await tickAt(t, s, "2027-01-16T08:00");
+  // Their juz' message reached them.
+  for (const row of await t.run((ctx) =>
+    ctx.db.query("rotaOutbox").collect(),
+  )) {
+    await t.mutation(internal.rotaOutbox.markSent, { outboxId: row._id });
+    await t.mutation(internal.rotaOutbox.afterSend, {
+      outboxId: row._id,
+      delivered: true,
+    });
+  }
   await tickAt(t, s, "2027-01-17T00:00");
   await tickAt(t, s, "2027-01-17T08:00");
   await tickAt(t, s, "2027-01-17T08:15");
