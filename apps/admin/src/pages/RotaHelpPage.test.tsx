@@ -213,7 +213,14 @@ describe("RotaHelpPage", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: webT.khatmaSettings.link }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("switch", { name: webT.rota.pauseNow }));
+    await user.click(
+      screen.getByRole("button", { name: webT.rota.pauseButton }),
+    );
+    await user.click(
+      within(
+        screen.getByRole("dialog", { name: webT.rota.pauseConfirmTitle }),
+      ).getByRole("button", { name: webT.rota.pauseConfirm }),
+    );
     expect(m.fns["adminRota:setPaused"]).toHaveBeenCalledWith({
       ...scope,
       paused: true,

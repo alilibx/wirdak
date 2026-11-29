@@ -156,6 +156,8 @@ export function RotaSettingsContent({
     settings.lateTap.override ?? settings.lateTap.defaultMs,
   );
   const [addingDate, setAddingDate] = useState(false);
+  // Pausing stops everyone's messages, so it asks first; starting again doesn't.
+  const [confirmingPause, setConfirmingPause] = useState(false);
   const { busy, error, run: call } = useRotaCall(rotaErrors);
   // Which section the last call was for, and the word of thanks once it went through.
   const [scope, setScope] = useState<{
@@ -232,6 +234,12 @@ export function RotaSettingsContent({
     return run("pause", () => addPauseDate({ ...args, date }));
   };
 
+  // The sheet waits for the answer; a refusal then shows in the pause section.
+  const pauseNow = () =>
+    run("pause", () => setPaused({ ...args, paused: true })).then(() =>
+      setConfirmingPause(false),
+    );
+
   const offeredDates = settings.upcoming.filter(
     (date) => !settings.pauseDates.includes(date),
   );
@@ -272,14 +280,28 @@ export function RotaSettingsContent({
       {/* An archived khatma is read-only: every control below is off. */}
       <fieldset disabled={settings.archived} className="min-w-0">
         <Section id="pause" heading={t.rota.pauseHeading} feedback={feedback}>
-          <SwitchRow
-            label={t.rota.pauseNow}
-            on={paused}
-            disabled={busy}
-            onChange={(next) =>
-              void run("pause", () => setPaused({ ...args, paused: next }))
-            }
-          />
+          {/* The state in words (and a dot), then the one thing to do about it. */}
+          <div className="rounded-ui border-2 border-line bg-card px-4 py-3">
+            <p className="flex min-h-11 items-center gap-2.5 font-semibold">
+              <span
+                aria-hidden="true"
+                className={`size-3 shrink-0 rounded-full ${paused ? "bg-saffron" : "bg-green"}`}
+              />
+              {paused ? t.rota.paused : t.rota.running}
+            </p>
+            {/* One button for both, so focus comes back to it when the sheet closes. */}
+            <Button
+              variant={paused ? "primary" : "ghost"}
+              className="mt-2"
+              disabled={busy}
+              onClick={() => {
+                if (!paused) return setConfirmingPause(true);
+                void run("pause", () => setPaused({ ...args, paused: false }));
+              }}
+            >
+              {paused ? t.rota.resumeButton : t.rota.pauseButton}
+            </Button>
+          </div>
           <p className="mt-2 text-ink-soft">{t.rota.pauseHint}</p>
 
           <h3 className="mt-5 font-medium">{t.rota.pauseDates}</h3>
@@ -492,6 +514,25 @@ export function RotaSettingsContent({
         ) : (
           <ArchiveSection inviteCode={inviteCode} />
         ))}
+
+      {confirmingPause && (
+        <Sheet
+          title={t.rota.pauseConfirmTitle}
+          onClose={() => setConfirmingPause(false)}
+        >
+          <p className="mt-1 leading-relaxed text-ink-soft">
+            {t.rota.pauseConfirmBody}
+          </p>
+          <div className="mt-5 grid gap-3">
+            <Button disabled={busy} onClick={() => void pauseNow()}>
+              {t.rota.pauseConfirm}
+            </Button>
+            <Button variant="ghost" onClick={() => setConfirmingPause(false)}>
+              {t.rota.cancel}
+            </Button>
+          </div>
+        </Sheet>
+      )}
 
       {addingDate && (
         <Sheet

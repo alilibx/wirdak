@@ -980,7 +980,14 @@ export const ar = {
     } as Record<string, string>,
     // Settings
     pauseHeading: "الإيقاف",
-    pauseNow: "أوقف الختمة الآن",
+    running: "الختمة تعمل الآن",
+    paused: "الختمة موقوفة",
+    pauseButton: "أوقف الختمة",
+    resumeButton: "أعد تشغيل الختمة",
+    pauseConfirmTitle: "أوقف الختمة؟",
+    pauseConfirmBody:
+      "تتوقف الرسائل عن الجميع، ولا يتقدّم رقم الختمة حتى تعيد تشغيلها.",
+    pauseConfirm: "نعم، أوقفها",
     pauseHint: "لا رسائل حتى تعيد تشغيلها، ولا يتقدّم رقم الختمة.",
     pauseDates: "أوقف في أيام محددة",
     pauseDatesHint: "يوم الإيقاف بلا رسائل، ولا يتقدّم رقم الختمة.",

@@ -132,24 +132,78 @@ describe("RotaSettingsPage", () => {
   });
 
   describe("pausing", () => {
-    it("the switch pauses the khatma now", async () => {
+    it("says a running khatma is running, and pauses it only after a confirmation", async () => {
       const user = userEvent.setup();
       renderPage();
-      const pause = screen.getByRole("switch", { name: t.rota.pauseNow });
-      expect(pause).toHaveAttribute("aria-checked", "false");
-      expect(screen.getByText(t.rota.pauseHint)).toBeInTheDocument();
-      await user.click(pause);
+      const pause = section(t.rota.pauseHeading);
+      expect(within(pause).getByText(t.rota.running)).toBeInTheDocument();
+      expect(within(pause).queryByText(t.rota.paused)).toBeNull();
+      expect(within(pause).getByText(t.rota.pauseHint)).toBeInTheDocument();
+      // A plain button now: no switch whose own state could read as the khatma's.
+      expect(within(pause).queryByRole("switch")).toBeNull();
+      await user.click(
+        within(pause).getByRole("button", { name: t.rota.pauseButton }),
+      );
+      const sheet = screen.getByRole("dialog", {
+        name: t.rota.pauseConfirmTitle,
+      });
+      expect(
+        within(sheet).getByText(t.rota.pauseConfirmBody),
+      ).toBeInTheDocument();
+      expect(m.fns.setPaused).not.toHaveBeenCalled();
+      await user.click(
+        within(sheet).getByRole("button", { name: t.rota.pauseConfirm }),
+      );
       expect(m.fns.setPaused).toHaveBeenCalledWith({ ...args, paused: true });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
-    it("shows a paused khatma switched on, and the switch resumes it", async () => {
+    it("cancelling the confirmation leaves the khatma running", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(
+        screen.getByRole("button", { name: t.rota.pauseButton }),
+      );
+      const sheet = screen.getByRole("dialog", {
+        name: t.rota.pauseConfirmTitle,
+      });
+      await user.click(
+        within(sheet).getByRole("button", { name: t.rota.cancel }),
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(m.fns.setPaused).not.toHaveBeenCalled();
+    });
+
+    it("says a paused khatma is paused, and starts it again without asking", async () => {
       m.settings = { ...baseSettings, pausedAt: 5 };
       const user = userEvent.setup();
       renderPage();
-      const pause = screen.getByRole("switch", { name: t.rota.pauseNow });
-      expect(pause).toHaveAttribute("aria-checked", "true");
-      await user.click(pause);
+      const pause = section(t.rota.pauseHeading);
+      expect(within(pause).getByText(t.rota.paused)).toBeInTheDocument();
+      expect(within(pause).queryByText(t.rota.running)).toBeNull();
+      expect(
+        within(pause).queryByRole("button", { name: t.rota.pauseButton }),
+      ).toBeNull();
+      await user.click(
+        within(pause).getByRole("button", { name: t.rota.resumeButton }),
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
       expect(m.fns.setPaused).toHaveBeenCalledWith({ ...args, paused: false });
+    });
+
+    it("shows why pausing was refused", async () => {
+      m.fns.setPaused.mockResolvedValue({ error: "forbidden" });
+      const user = userEvent.setup();
+      renderPage();
+      await user.click(
+        screen.getByRole("button", { name: t.rota.pauseButton }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: t.rota.pauseConfirm }),
+      );
+      expect(
+        await within(section(t.rota.pauseHeading)).findByRole("alert"),
+      ).toHaveTextContent(t.rota.errors.forbidden ?? "");
     });
 
     it("lists the paused dates as chips that remove themselves", async () => {
@@ -577,7 +631,7 @@ describe("RotaSettingsPage", () => {
     renderPage();
     expect(screen.getByText(t.rota.archivedSettings)).toBeInTheDocument();
     expect(
-      screen.getByRole("switch", { name: t.rota.pauseNow }),
+      screen.getByRole("button", { name: t.rota.pauseButton }),
     ).toBeDisabled();
     expect(screen.getByRole("button", { name: t.rota.addDate })).toBeDisabled();
     expect(
