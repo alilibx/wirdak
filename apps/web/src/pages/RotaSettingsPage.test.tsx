@@ -83,8 +83,8 @@ function Landing() {
   return <p>landed {useLocation().pathname}</p>;
 }
 
-function renderPage() {
-  return render(
+function page() {
+  return (
     <MemoryRouter initialEntries={["/j/CODE/settings"]}>
       <Routes>
         <Route path="/j/:inviteCode/settings" element={<RotaSettingsPage />} />
@@ -92,8 +92,12 @@ function renderPage() {
         <Route path="/j/:inviteCode/setup" element={<Landing />} />
         <Route path="/" element={<Landing />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderPage() {
+  return render(page());
 }
 
 const args = { sessionToken: "tok", inviteCode: "CODE" };
@@ -156,6 +160,22 @@ describe("RotaSettingsPage", () => {
       );
       expect(m.fns.setPaused).toHaveBeenCalledWith({ ...args, paused: true });
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      // Said out loud, since the button's own label changes under the user.
+      expect(await within(pause).findByText(t.rota.pausedSaved)).toBeVisible();
+    });
+
+    it("drops the confirmation once the khatma is paused from elsewhere", async () => {
+      const user = userEvent.setup();
+      const { rerender } = renderPage();
+      await user.click(
+        screen.getByRole("button", { name: t.rota.pauseButton }),
+      );
+      expect(
+        screen.getByRole("dialog", { name: t.rota.pauseConfirmTitle }),
+      ).toBeInTheDocument();
+      m.settings = { ...baseSettings, pausedAt: 5 };
+      rerender(page());
+      expect(screen.queryByRole("dialog")).toBeNull();
     });
 
     it("cancelling the confirmation leaves the khatma running", async () => {
@@ -189,6 +209,7 @@ describe("RotaSettingsPage", () => {
       );
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(m.fns.setPaused).toHaveBeenCalledWith({ ...args, paused: false });
+      expect(await within(pause).findByText(t.rota.resumedSaved)).toBeVisible();
     });
 
     it("shows why pausing was refused", async () => {

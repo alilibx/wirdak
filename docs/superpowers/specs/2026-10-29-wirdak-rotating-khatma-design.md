@@ -128,7 +128,7 @@ All times are in the khatma's time zone, which defaults to the organizer's (`peo
 
 ### 3.5 Pause, end, and archive
 
-- **Pause now** (settings switch): no messages, and reading days don't count until the organizer turns it back on. If it's paused during a reading day, that day still closes normally, and only later reading days are skipped **[builder's call]**.
+- **Pause now** (in settings, a state line and one button, «أوقف الختمة» with a confirmation or «أعد تشغيل الختمة»; see `2026-11-30-wirdak-rota-organizer-feedback-design.md`, section 3): no messages, and reading days don't count until the organizer turns it back on. If it's paused during a reading day, that day still closes normally, and only later reading days are skipped **[builder's call]**.
 - **Pause on dates**: the organizer adds dates from upcoming reading days. Each one is skipped and doesn't count. Paused dates can be removed until they arrive.
 - **End date**: optional. The last reading day on or before it closes, then the khatma is archived automatically.
 - **Changing reading days** after the start: the count carries on from the current number. The date of khatma 1 can't change once it has passed **[builder's call]**.

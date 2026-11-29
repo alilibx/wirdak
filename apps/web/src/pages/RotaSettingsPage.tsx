@@ -236,9 +236,11 @@ export function RotaSettingsContent({
 
   // The sheet waits for the answer; a refusal then shows in the pause section.
   const pauseNow = () =>
-    run("pause", () => setPaused({ ...args, paused: true })).then(() =>
-      setConfirmingPause(false),
-    );
+    run(
+      "pause",
+      () => setPaused({ ...args, paused: true }),
+      t.rota.pausedSaved,
+    ).then(() => setConfirmingPause(false));
 
   const offeredDates = settings.upcoming.filter(
     (date) => !settings.pauseDates.includes(date),
@@ -282,7 +284,10 @@ export function RotaSettingsContent({
         <Section id="pause" heading={t.rota.pauseHeading} feedback={feedback}>
           {/* The state in words (and a dot), then the one thing to do about it. */}
           <div className="rounded-ui border-2 border-line bg-card px-4 py-3">
-            <p className="flex min-h-11 items-center gap-2.5 font-semibold">
+            <p
+              aria-live="polite"
+              className="flex min-h-11 items-center gap-2.5 font-semibold"
+            >
               <span
                 aria-hidden="true"
                 className={`size-3 shrink-0 rounded-full ${paused ? "bg-saffron" : "bg-green"}`}
@@ -296,7 +301,11 @@ export function RotaSettingsContent({
               disabled={busy}
               onClick={() => {
                 if (!paused) return setConfirmingPause(true);
-                void run("pause", () => setPaused({ ...args, paused: false }));
+                void run(
+                  "pause",
+                  () => setPaused({ ...args, paused: false }),
+                  t.rota.resumedSaved,
+                );
               }}
             >
               {paused ? t.rota.resumeButton : t.rota.pauseButton}
@@ -515,7 +524,8 @@ export function RotaSettingsContent({
           <ArchiveSection inviteCode={inviteCode} />
         ))}
 
-      {confirmingPause && (
+      {/* Paused meanwhile, by someone else: there is nothing left to confirm. */}
+      {confirmingPause && !paused && (
         <Sheet
           title={t.rota.pauseConfirmTitle}
           onClose={() => setConfirmingPause(false)}
