@@ -62,6 +62,8 @@ export type TodayView = {
     holderName: string | null;
     readerName: string | null;
     readerId: Id<"rotaParticipants"> | null;
+    /** Given today to someone other than its holder, whatever its state shows. */
+    givenAway: boolean;
     /** What the reader answered to an unread juz': «ليس بعد», or nothing yet; null once done. */
     answer: "notYet" | "none" | null;
     /** The day's second reader of a shared juz', fixed at the day's start. */
@@ -212,6 +214,7 @@ export async function today(
     holderName: nameOf(r.holderId),
     readerName: nameOf(r.readerId),
     readerId: r.readerId,
+    givenAway: r.readerId !== r.holderId,
     answer: answerOf(r, r.readerId && byId.get(r.readerId)),
     partnerId: r.partnerId ?? null,
     partnerName: nameOf(r.partnerId ?? null),
@@ -254,7 +257,10 @@ export async function today(
     join: {
       title: khatmaTitle(khatma),
       daysKind: readingDaysKind(rota.days),
-      joinLink: khatmaJoinLink(khatma, env("WHATSAPP_PUBLIC_NUMBER")),
+      // Only those who may send it get it: the same who see the People view's link.
+      joinLink: phones
+        ? khatmaJoinLink(khatma, env("WHATSAPP_PUBLIC_NUMBER"))
+        : null,
     },
     tiles,
     participants,

@@ -52,6 +52,7 @@ const tile = {
   partnerName: null,
   partnerAnswer: null,
   doneByName: null,
+  givenAway: false,
   notJoined: [],
 };
 const today = {

@@ -182,6 +182,7 @@ function todayView(overrides: Record<string, unknown> = {}) {
         partnerName: null,
         partnerAnswer: null,
         doneByName: null,
+        givenAway: false,
         notJoined: [],
       };
     }),

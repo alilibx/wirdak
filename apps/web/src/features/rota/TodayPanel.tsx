@@ -139,10 +139,13 @@ export function TileSheet({
   const { busy, error, run } = useRotaCall(todayErrors);
   const me = view.participants.find((p) => p.isMe);
   const args = backend.authArgs();
-  // A khatma made before join links has none until it is drawn: only People may draw it.
+  // A khatma made before join links has none until it is drawn: only People may draw it, and
+  // only they get phones, so a tile with no number to send to never asks.
   useEnsureJoinLink(
     inviteCode,
-    tile.state === "notJoined" && !view.archived
+    tile.state === "notJoined" &&
+      !view.archived &&
+      tile.notJoined.some((p) => p.phone !== null)
       ? view.join.joinLink
       : undefined,
   );
@@ -248,7 +251,7 @@ export function TileSheet({
       )}
       {/* A not-joined juz' may have been given away too: it then names its reader now. */}
       {(tile.state === "reassigned" ||
-        (tile.state === "notJoined" && tile.readerName !== tile.holderName)) &&
+        (tile.state === "notJoined" && tile.givenAway)) &&
         tile.readerName && (
           <p className="mt-1 text-ink-soft">
             {t.rota.readerNow(tile.readerName)}

@@ -26,6 +26,7 @@ function tile(juz: number, more: Partial<Tile> = {}): Tile {
     holderName: "سعد",
     readerName: "سعد",
     readerId: pid("p1"),
+    givenAway: false,
     answer: "none",
     partnerId: null,
     partnerName: null,
@@ -219,6 +220,7 @@ describe("TodayPanel", () => {
           answer: null,
           readerName: "ليلى",
           readerId: pid("p9"),
+          givenAway: true,
           notJoined: [layla],
         }),
       ]),
@@ -229,6 +231,22 @@ describe("TodayPanel", () => {
     expect(
       within(sheet).getByText(t.rota.notJoinedYet(["ليلى"])),
     ).toBeVisible();
+  });
+
+  it("a not-joined juz' given to someone of the same name still names its reader now", async () => {
+    renderPanel(
+      makeView([
+        tile(5, {
+          state: "notJoined",
+          answer: null,
+          readerId: pid("p8"),
+          givenAway: true,
+          notJoined: [{ ...layla, id: pid("p8"), name: "سعد" }],
+        }),
+      ]),
+    );
+    const sheet = await openNotJoined(5);
+    expect(within(sheet).getByText(t.rota.readerNow("سعد"))).toBeVisible();
   });
 
   it("names both readers of a shared juz', with a button only for the one with a number", async () => {

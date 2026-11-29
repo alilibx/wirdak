@@ -1236,7 +1236,30 @@ test("today carries the join message's title, days and link", async () => {
     const view = (await today(t, s))!;
     expect(view.join).toMatchObject({ title: "ختمة", daysKind: "weekly" });
     expect(view.join.joinLink).toContain("https://wa.me/971500000000");
+    // A co-organizer with Readings alone can't send it, so isn't given it.
+    const readingsOnly = await coOrganizer(t, s, {
+      readings: true,
+      people: false,
+      settings: false,
+    });
+    const theirs = (await today(t, s, readingsOnly.token))!;
+    expect(theirs.join.joinLink).toBeNull();
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+test("a tile says whether its juz' was given to someone else", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  await add(t, s, 8);
+  const other = await add(t, s, 9);
+  await joinAll(t);
+  await startDay(t, s);
+  const before = (await today(t, s))!;
+  const eight = before.tiles.find((x) => x.juz === 8)!;
+  expect(eight.givenAway).toBe(false);
+  await act(t, s, "reassign", { readId: eight.readId, participantId: other });
+  const after = (await today(t, s))!;
+  expect(after.tiles.find((x) => x.juz === 8)!.givenAway).toBe(true);
 });
