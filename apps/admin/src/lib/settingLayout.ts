@@ -27,7 +27,8 @@ export type SettingSection =
   | "coOrganizers"
   | "coOrganizerNotes"
   | "sharedReading"
-  | "rotaPage";
+  | "rotaPage"
+  | "rotaTemplates";
 
 /**
  * Where each setting sits on the settings page. A missing group is a type
@@ -192,5 +193,6 @@ export const SETTING_LAYOUT: Record<
       ],
     },
     { section: "rotaPage", keys: ["rotaNewLayoutOn", "rotaLeftoverBoxOn"] },
+    { section: "rotaTemplates", keys: ["rotaDatedJuzTemplateOn"] },
   ],
 };

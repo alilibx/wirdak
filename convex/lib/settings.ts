@@ -137,6 +137,8 @@ export const SETTING_DEFAULTS = {
   rotaNewLayoutOn: false,
   /** the rota People list opens with the box about juz' left without a reader */
   rotaLeftoverBoxOn: true,
+  /** the juz' template names its day (`wirdak_rota_juz_dated`); off until Meta approves it */
+  rotaDatedJuzTemplateOn: false,
 };
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

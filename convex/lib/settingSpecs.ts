@@ -227,6 +227,7 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
   rotaHalfCountsAsSlot: { kind: "bool", group: "rota" },
   rotaNewLayoutOn: { kind: "bool", group: "rota" },
   rotaLeftoverBoxOn: { kind: "bool", group: "rota" },
+  rotaDatedJuzTemplateOn: { kind: "bool", group: "rota" },
 };
 
 export type SettingError =

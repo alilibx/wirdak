@@ -23,6 +23,8 @@ const NOW = 1_800_000_000_000;
 const NIGHT = NOW + 11 * HOUR;
 /** 07:00 the next morning in Asia/Dubai, when quiet hours end. */
 const MORNING = NIGHT + 8 * HOUR;
+/** The setup day's date, a Friday. */
+const DATE = "2027-01-15";
 
 type T = TestConvexForDataModel<DataModel>;
 let sent: { to: string; text: string }[];
@@ -289,10 +291,22 @@ test("a juz' message inside the window goes as interactive buttons", async () =>
   expect(sent).toEqual([
     {
       to: "971500000002",
-      text: `*ختمة العائلة*\nالسلام عليكم، أجزاؤكم اليوم هي 2 و3. انقروا «أتممت» بعد القراءة.\n[أتممت] ${done}\n[ليس بعد] ${notYet}`,
+      text: `*ختمة العائلة*\nالسلام عليكم، أجزاؤكم ليوم الجمعة 15 يناير هي 2 و3. انقروا «أتممت» بعد القراءة.\n[أتممت] ${done}\n[ليس بعد] ${notYet}`,
     },
   ]);
   expect((await rows(t))[0]?.sentAt).toBeGreaterThanOrEqual(NOW);
+});
+
+test("the juz' message names its reading day's date, not today's", async () => {
+  const t = convexTest(schema, modules);
+  const ids = await setup(t, { windowOpen: true });
+  // A day still open after midnight, in its late window.
+  await t.run((ctx) => ctx.db.patch(ids.dayId, { date: "2027-01-14" }));
+  await queue(t, ids);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(sent[0]?.text).toContain(
+    "السلام عليكم، أجزاؤكم ليوم الخميس 14 يناير هي 2 و3.",
+  );
 });
 
 test("a juz' message outside the window goes as the template with payloads", async () => {
@@ -313,6 +327,79 @@ test("a juz' message outside the window goes as the template with payloads", asy
       to: "971500000002",
       text: `[wirdak_rota_juz_v2] ختمة العائلة | 1 | الجزآن 2 و3 | ${done} | ${notYet}`,
     },
+  ]);
+});
+
+test("with rotaDatedJuzTemplateOn, the template names the day: one name for one juz', another for more", async () => {
+  const datedTemplate = async (doneJuz: number[]) => {
+    const t = convexTest(schema, modules);
+    const ids = await setup(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("settings", {
+        key: "rotaDatedJuzTemplateOn",
+        value: true,
+        updatedAt: 0,
+      });
+      for (const juz of doneJuz) {
+        const read = await ctx.db
+          .query("rotaReads")
+          .withIndex("by_day_juz", (q) =>
+            q.eq("dayId", ids.dayId).eq("juz", juz),
+          )
+          .unique();
+        await ctx.db.patch(read!._id, { doneAt: NOW });
+      }
+    });
+    sent = [];
+    await queue(t, ids);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const done = encodePayload(
+      { action: "done", dayId: ids.dayId, participantId: ids.participantId },
+      false,
+    );
+    const notYet = encodePayload(
+      { action: "notYet", dayId: ids.dayId, participantId: ids.participantId },
+      false,
+    );
+    return sent.map((s) => s.text.replace(` | ${done} | ${notYet}`, ""));
+  };
+  expect(await datedTemplate([])).toEqual([
+    "[wirdak_rota_juz_dated] ختمة العائلة | الجمعة 15 يناير | الجزآن 2 و3",
+  ]);
+  // Juz' 3 is read already, so the message names juz' 2 alone.
+  expect(await datedTemplate([3])).toEqual([
+    "[wirdak_rota_juz_dated] ختمة العائلة | الجمعة 15 يناير | الجزء 2",
+  ]);
+});
+
+test("a dated template Meta refuses falls back to the undated one, so the day's message isn't lost", async () => {
+  const t = convexTest(schema, modules);
+  const ids = await setup(t);
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "rotaDatedJuzTemplateOn",
+      value: true,
+      updatedAt: 0,
+    }),
+  );
+  // Meta refuses the dated template (not approved yet) and accepts the rest.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init: RequestInit) => {
+      const payload = JSON.parse(String(init.body)) as { to: string };
+      const text = describeMessage(payload);
+      sent.push({ to: payload.to, text });
+      return text.startsWith("[wirdak_rota_juz_dated")
+        ? new Response('{"error":{"code":132001}}', { status: 404 })
+        : new Response("{}", { status: 200 });
+    }),
+  );
+  sent = [];
+  await queue(t, ids);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(sent.map((s) => s.text.split(" | ")[0])).toEqual([
+    "[wirdak_rota_juz_dated] ختمة العائلة",
+    "[wirdak_rota_juz_v2] ختمة العائلة",
   ]);
 });
 
@@ -604,7 +691,7 @@ test("a message names only the ajza' still waiting on the participant, not the o
     });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.text).toMatch(/(الجزء|جزؤكم اليوم هو) 2[^\d]/);
+    expect(sent[0]?.text).toMatch(/(الجزء| هو) 2[^\d]/);
     expect(sent[0]?.text).not.toMatch(/و3|الجزآن|الجزأين|أجزاؤكم/);
   }
 });
@@ -667,7 +754,7 @@ test("a welcome inside the window goes free-form with today's juz' and the butto
   expect(sent[0]?.to).toBe(PHONE.slice(1));
   expect(text).toContain("*ختمة العائلة*");
   expect(text).toContain("أهلاً سارة");
-  expect(text).toContain(juzText([2, 3], false));
+  expect(text).toContain(juzText([2, 3], DATE, false));
   expect(text).toContain(`[${ROTA_BUTTONS.done}]`);
   expect(text).toContain(`[${ROTA_BUTTONS.notYet}]`);
   expect((await rows(t))[0]?.sentAt).not.toBeNull();
@@ -743,6 +830,7 @@ test("sendSample sends every rota template, only on dev or staging", async () =>
   await t.action(internal.rotaOutbox.sendSample, { phone: PHONE });
   expect(sent.map((s) => s.text.split("]")[0])).toEqual([
     "[wirdak_rota_juz_v2",
+    "[wirdak_rota_juz_dated",
     "[wirdak_rota_reminder",
     "[wirdak_rota_assigned_v2",
     "[wirdak_rota_covered_v2",
@@ -826,9 +914,11 @@ test("a partner's juz' message names the reader, for the ajza' still waiting", a
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(sent).toHaveLength(1);
   expect(sent[0]?.to).toBe(PARTNER_PHONE.slice(1));
-  expect(sent[0]?.text).toContain(juzText([3], true, new Map([[3, "سارة"]])));
   expect(sent[0]?.text).toContain(
-    "السلام عليكم، جزؤكم اليوم هو 3 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
+    juzText([3], DATE, true, new Map([[3, "سارة"]])),
+  );
+  expect(sent[0]?.text).toContain(
+    "السلام عليكم، جزؤكم ليوم الجمعة 15 يناير هو 3 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
   );
 });
 
@@ -881,8 +971,10 @@ test("a partner's welcome has today's shared juz', naming the reader", async () 
   expect(sent).toHaveLength(1);
   const text = sent[0]?.text ?? "";
   expect(text).toContain("أهلاً هدى");
-  expect(text).toContain(juzText([3], false, new Map([[3, "سارة"]])));
-  expect(text).toContain("\nجزؤكم اليوم هو 3 (مشترك مع سارة). انقروا");
+  expect(text).toContain(juzText([3], DATE, false, new Map([[3, "سارة"]])));
+  expect(text).toContain(
+    "\nجزؤكم ليوم الجمعة 15 يناير هو 3 (مشترك مع سارة). انقروا",
+  );
   expect(text).toContain(`[${ROTA_BUTTONS.done}]`);
 });
 
@@ -895,6 +987,7 @@ test("the reader's welcome names the partner too", async () => {
   expect(sent[0]?.text).toContain(
     juzText(
       [2, 3],
+      DATE,
       false,
       new Map([
         [2, "هدى"],
@@ -903,6 +996,6 @@ test("the reader's welcome names the partner too", async () => {
     ),
   );
   expect(sent[0]?.text).toContain(
-    "أجزاؤكم اليوم هي 2 (مشترك مع هدى) و3 (مشترك مع هدى). انقروا",
+    "أجزاؤكم ليوم الجمعة 15 يناير هي 2 (مشترك مع هدى) و3 (مشترك مع هدى). انقروا",
   );
 });

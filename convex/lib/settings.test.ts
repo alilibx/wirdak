@@ -129,6 +129,7 @@ test("defaults match the spec", () => {
     rotaHalfCountsAsSlot: true,
     rotaNewLayoutOn: false,
     rotaLeftoverBoxOn: true,
+    rotaDatedJuzTemplateOn: false,
   });
 });
 
