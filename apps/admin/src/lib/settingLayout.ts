@@ -22,7 +22,7 @@ export type SettingSection =
   | "rotaTimes"
   | "rotaLimits"
   | "rotaDay"
-  | "rotaSilence"
+  | "rotaMiss"
   | "markDone"
   | "coOrganizers"
   | "coOrganizerNotes"
@@ -180,14 +180,13 @@ export const SETTING_LAYOUT: Record<
       keys: ["rotaMaxActivePerOrganizer", "rotaMaxSlotsPerPerson"],
     },
     {
-      section: "rotaSilence",
-      keys: ["rotaSilenceNoticeDays", "rotaSilenceStopDays"],
+      section: "rotaMiss",
+      keys: ["rotaMissStopCount", "rotaMissWarningTemplateOn"],
     },
     {
       section: "sharedReading",
       keys: [
         "organizerLateMarkOn",
-        "namedCountsAsReplyOn",
         "rotaSharedSlotsOn",
         "rotaHalfCountsAsSlot",
       ],

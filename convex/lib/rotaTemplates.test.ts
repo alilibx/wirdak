@@ -16,11 +16,14 @@ import {
   helpText,
   juzTemplate,
   juzText,
+  missWarningTemplate,
+  missWarningText,
   notOnListText,
   notYetText,
   reminderTemplate,
   reminderText,
   ROTA_BUTTONS,
+  silencedText,
   stopText,
   thanksText,
   unknownJoinText,
@@ -114,6 +117,45 @@ test("the complete template carries the dua payload as its one button", () => {
     body: ["30"],
     quickReplies: ["r1|p|dua|d|x"],
   });
+});
+
+test("the miss warning template counts the misses and the stop, nouns agreeing, with no buttons", () => {
+  expect(missWarningTemplate(khatma, 3, 5)).toEqual({
+    name: "wirdak_rota_miss_warning",
+    header: "ختمة العائلة",
+    body: ["3 مرات", "5 مرات متتالية"],
+  });
+  expect(missWarningTemplate(khatma, 1, 2).body).toEqual([
+    "مرة",
+    "مرتين متتاليتين",
+  ]);
+  expect(missWarningTemplate(khatma, 2, 3).body).toEqual([
+    "مرتين",
+    "3 مرات متتالية",
+  ]);
+  expect(missWarningTemplate(khatma, 12, 14).body).toEqual([
+    "12 مرة",
+    "14 مرة متتالية",
+  ]);
+});
+
+test("the miss warning text repeats the template, and the last one says the next miss stops it", () => {
+  expect(missWarningText(3, 5)).toBe(
+    "تحديث على قراءتك: لم تُسجَّل لك قراءة آخر 3 مرات في هذه الختمة، وتتوقف رسائلها إليك عند 5 مرات متتالية دون قراءة.",
+  );
+  expect(missWarningText(8, 10)).toBe(
+    "تحديث على قراءتك: لم تُسجَّل لك قراءة آخر 8 مرات في هذه الختمة، وتتوقف رسائلها إليك عند 10 مرات متتالية دون قراءة.",
+  );
+  expect(missWarningText(4, 5)).toBe(
+    "تحديث على قراءتك: لم تُسجَّل لك قراءة آخر 4 مرات في هذه الختمة، وتتوقف رسائلها إليك إن لم تُسجَّل قراءتك القادمة.",
+  );
+  expect(missWarningText(1, 2)).toBe(
+    "تحديث على قراءتك: لم تُسجَّل لك قراءة آخر مرة في هذه الختمة، وتتوقف رسائلها إليك إن لم تُسجَّل قراءتك القادمة.",
+  );
+  expect(missWarningText(1, 3)).toBe(
+    "تحديث على قراءتك: لم تُسجَّل لك قراءة آخر مرة في هذه الختمة، وتتوقف رسائلها إليك عند 3 مرات متتالية دون قراءة.",
+  );
+  expect(missWarningText(13, 14)).toContain("آخر 13 مرة في");
 });
 
 test("the cycle template has a header and no parameters or buttons", () => {
@@ -224,6 +266,7 @@ test("the fixed texts", () => {
     "أوقفنا رسائل الختمة لك. لتعود إليها أرسل رسالة الانضمام مرة أخرى.",
   );
   expect(helpText).toBe("اضغط «أتممت» أو «ليس بعد» في رسالة جزئك.");
+  expect(silencedText).toBe("رسائل الختمة متوقفة لك. تواصل مع منظّم الختمة.");
   expect(whichKhatmaText).toBe("لأي ختمة؟");
   expect(unknownJoinText).toBe(
     "لم نجد هذه الختمة. تأكّد من الرابط مع منظّم الختمة.",

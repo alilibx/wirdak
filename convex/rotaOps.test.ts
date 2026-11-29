@@ -121,7 +121,7 @@ test("an admin marking a juz' done is nobody's reply", async () => {
   const t = convexTest(schema, modules);
   const { khatmaId, readerId } = await setup(t);
   await t.run((ctx) =>
-    ctx.db.patch(readerId, { silentDays: 5, lastReplyAt: 1, silencedAt: 1 }),
+    ctx.db.patch(readerId, { missCount: 5, lastReplyAt: 1, silencedAt: 1 }),
   );
   const { readId } = await onKhatma(t, khatmaId, async (ctx, khatma, rota) => {
     const view = await ops.today(ctx, khatma, rota, ADMIN, { phones: true });
@@ -136,7 +136,7 @@ test("an admin marking a juz' done is nobody's reply", async () => {
     doneByOrganizer: true,
   });
   expect(await t.run((ctx) => ctx.db.get(readerId))).toMatchObject({
-    silentDays: 5,
+    missCount: 5,
     lastReplyAt: 1,
     silencedAt: 1,
   });

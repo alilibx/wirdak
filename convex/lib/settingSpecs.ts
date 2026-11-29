@@ -1,6 +1,6 @@
 import { CHEER_MAX_GAP_MS } from "./cheer";
 import { isValidGrace, type Grace } from "./grace";
-import { MAX_LATE_TAP_MS } from "./rota";
+import { MAX_LATE_TAP_MS, MISS_STOP_MAX } from "./rota";
 import { SCHEDULES } from "./schedule";
 import type { SettingKey } from "./settings";
 
@@ -18,23 +18,25 @@ export type SettingGroup =
   | "help"
   | "rota";
 
-export type SettingSpec = { group: SettingGroup } & (
-  | { kind: "int"; min: number; max: number }
-  | { kind: "number"; min: number; max: number }
-  /** milliseconds */
-  | { kind: "duration"; min: number; max: number }
-  /** a whole hour, 0 to 23 */
-  | { kind: "hour" }
-  /** minutes after local midnight, 0 to 1425 in steps of 15 */
-  | { kind: "time" }
-  | { kind: "bool" }
-  /** trimmed text or null */
-  | { kind: "text"; maxLength: number }
-  /** `x.y.z` or null */
-  | { kind: "version" }
-  /** a grace per schedule */
-  | { kind: "grace" }
-);
+export type SettingSpec = { group: SettingGroup } &
+  /** `except` lists values inside the range that are refused. */
+  (
+    | { kind: "int"; min: number; max: number; except?: number[] }
+    | { kind: "number"; min: number; max: number }
+    /** milliseconds */
+    | { kind: "duration"; min: number; max: number }
+    /** a whole hour, 0 to 23 */
+    | { kind: "hour" }
+    /** minutes after local midnight, 0 to 1425 in steps of 15 */
+    | { kind: "time" }
+    | { kind: "bool" }
+    /** trimmed text or null */
+    | { kind: "text"; maxLength: number }
+    /** `x.y.z` or null */
+    | { kind: "version" }
+    /** a grace per schedule */
+    | { kind: "grace" }
+  );
 
 /** How each setting may be edited (plan 3a, Task 5). A missing key is a type error. */
 export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
@@ -208,12 +210,18 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
   rotaAssignDuringQuiet: { kind: "bool", group: "rota" },
   rotaMaxActivePerOrganizer: { kind: "int", min: 1, max: 20, group: "rota" },
   rotaMaxSlotsPerPerson: { kind: "int", min: 1, max: 30, group: "rota" },
-  rotaSilenceNoticeDays: { kind: "int", min: 1, max: 30, group: "rota" },
-  rotaSilenceStopDays: { kind: "int", min: 2, max: 60, group: "rota" },
+  // 0 is never; 1 would stop someone with no warning before it.
+  rotaMissStopCount: {
+    kind: "int",
+    min: 0,
+    max: MISS_STOP_MAX,
+    except: [1],
+    group: "rota",
+  },
+  rotaMissWarningTemplateOn: { kind: "bool", group: "rota" },
   markDoneForOthersOn: { kind: "bool", group: "switches" },
   markDoneNameOn: { kind: "bool", group: "switches" },
   organizerLateMarkOn: { kind: "bool", group: "rota" },
-  namedCountsAsReplyOn: { kind: "bool", group: "rota" },
   coOrganizersOn: { kind: "bool", group: "switches" },
   maxCoOrganizers: { kind: "int", min: 1, max: 20, group: "limits" },
   coOrganizerDefaultReadings: { kind: "bool", group: "switches" },
@@ -276,6 +284,7 @@ export function validateSetting(
   switch (spec.kind) {
     case "int":
       if (!isNumber(value) || !Number.isInteger(value)) return "wrong_type";
+      if (spec.except?.includes(value)) return "out_of_range";
       return inRange(value, spec.min, spec.max);
     case "number":
     case "duration":

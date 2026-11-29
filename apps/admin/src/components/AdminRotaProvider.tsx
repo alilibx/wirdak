@@ -19,6 +19,7 @@ const adminFunctions = {
   moveJuz: api.adminRota.moveJuz,
   freeJuz: api.adminRota.freeJuz,
   renameParticipant: api.adminRota.renameParticipant,
+  resumeMessages: api.adminRota.resumeMessages,
   removeParticipant: api.adminRota.removeParticipant,
   addSaved: api.adminRota.addSaved,
   addSavedMany: api.adminRota.addSavedMany,

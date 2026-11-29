@@ -66,6 +66,11 @@ export const rotaConfigValidator = v.object({
   pendingOrganizer: v.optional(v.boolean()),
   /** How long after midnight a late «أتممت» counts; missing means the admin's default. */
   lateTapMs: v.optional(v.number()),
+  /**
+   * How many reading days in a row with a juz' unread stop a reader's
+   * messages, or 0 for never; missing means the admin's default.
+   */
+  missStopCount: v.optional(v.number()),
 });
 
 export const ROTA_SIZE = 30;
@@ -79,6 +84,17 @@ export const DAY_START = 0;
 
 /** The longest late-tap window, for the admin's default and a khatma's own. */
 export const MAX_LATE_TAP_MS = 12 * 3_600_000;
+
+/** The fewest and most missed days in a row that may stop a reader's messages. */
+export const MISS_STOP_MIN = 2;
+export const MISS_STOP_MAX = 30;
+
+/** A stop count a khatma or the admin's default may have: 2 to 30, or 0 for never. */
+export function isValidMissStop(n: number): boolean {
+  return (
+    n === 0 || (Number.isInteger(n) && n >= MISS_STOP_MIN && n <= MISS_STOP_MAX)
+  );
+}
 
 /** The khatma number within its cycle of 30, 1 to 30. */
 export function khatmaNumber(n: number): number {

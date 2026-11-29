@@ -61,11 +61,33 @@ test("behind names the weekday within 6 days, the date beyond, and nothing once 
   expect(text(NOW)).toBe("الختمة تحتاج جزأين. هل تأخذ جزءاً؟");
 });
 
-test("the rota participant notes name them and count days in Western digits", () => {
+test("the rota participant notes name them and count missed reading days in Western digits", () => {
   const input = { ...base, name: "أحمد" };
   expect(noteText({ ...input, kind: "rotaJoinRequest" })).toBe(
     "طلب انضمام من أحمد.",
   );
+  expect(noteText({ ...input, kind: "rotaMissWarned", count: 1 })).toBe(
+    "لم يقرأ أحمد جزأه آخر مرة، وأرسلنا إليه تنبيهاً.",
+  );
+  expect(noteText({ ...input, kind: "rotaMissWarned", count: 2 })).toBe(
+    "لم يقرأ أحمد جزأه مرتين متتاليتين، وأرسلنا إليه تنبيهاً.",
+  );
+  expect(noteText({ ...input, kind: "rotaMissWarned", count: 3 })).toBe(
+    "لم يقرأ أحمد جزأه 3 مرات متتالية، وأرسلنا إليه تنبيهاً.",
+  );
+  expect(noteText({ ...input, kind: "rotaMissWarned", count: 12 })).toBe(
+    "لم يقرأ أحمد جزأه 12 مرة متتالية، وأرسلنا إليه تنبيهاً.",
+  );
+  expect(noteText({ ...input, kind: "rotaMissUnwarned", count: 3 })).toBe(
+    "لم يقرأ أحمد جزأه 3 مرات متتالية، ولم نستطع تنبيهه على واتساب. تواصل معه.",
+  );
+  expect(noteText({ ...input, kind: "rotaMissStopped", count: 5 })).toBe(
+    "أوقفنا رسائل الختمة إلى أحمد لأنه لم يقرأ جزأه 5 مرات متتالية.",
+  );
+  expect(noteText({ ...input, kind: "rotaMissStopped", count: 14 })).toBe(
+    "أوقفنا رسائل الختمة إلى أحمد لأنه لم يقرأ جزأه 14 مرة متتالية.",
+  );
+  // The old silence rule's notes, stored before the miss rule, read as they did.
   expect(noteText({ ...input, kind: "rotaSilent", count: 3 })).toBe(
     "لم يردّ أحمد منذ 3 أيام.",
   );

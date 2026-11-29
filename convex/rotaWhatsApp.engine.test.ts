@@ -148,22 +148,6 @@ function firstDay(t: T, s: Setup) {
   });
 }
 
-function participant(t: T, id: Id<"rotaParticipants">) {
-  return t.run(async (ctx) => (await ctx.db.get(id))!);
-}
-
-function organizerNotes(t: T, s: Setup, kind: string) {
-  return t.run(async (ctx) => {
-    const notes = await ctx.db
-      .query("notes")
-      .withIndex("by_person_khatma", (q) =>
-        q.eq("personId", s.personId).eq("khatmaId", s.khatmaId),
-      )
-      .collect();
-    return notes.filter((n) => n.kind === kind);
-  });
-}
-
 test("a started day queues one juz' message for a joined two-slot reader and none for one who never joined", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t, [
@@ -256,87 +240,6 @@ test("no reminder while the khatma is paused", async () => {
   });
   await tickAt(t, s, "2027-01-16T17:00");
   expect(await outbox(t, "reminder")).toEqual([]);
-});
-
-test("a reply since the day began resets the silent days; a double tick counts a day once", async () => {
-  const t = convexTest(schema, modules);
-  const s = await setup(t, [{ slot: 2 }]);
-  const [id] = s.participants;
-  await tickAt(t, s, "2027-01-16T08:00");
-  await tickAt(t, s, "2027-01-17T08:00"); // closes day 1
-  await tickAt(t, s, "2027-01-17T08:00");
-  expect((await participant(t, id!)).silentDays).toBe(1);
-
-  await tickAt(t, s, "2027-01-18T08:00"); // closes day 2
-  expect((await participant(t, id!)).silentDays).toBe(2);
-
-  // A reply during day 3, so closing it resets the count.
-  await t.run((ctx) =>
-    ctx.db.patch(id!, { lastReplyAt: dubai("2027-01-18T10:00") }),
-  );
-  await tickAt(t, s, "2027-01-19T08:00");
-  expect((await participant(t, id!)).silentDays).toBe(0);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(0);
-});
-
-test("3 silent days notify the organizer once and 7 silence the participant", async () => {
-  const t = convexTest(schema, modules);
-  const s = await setup(t, [{ slot: 2 }]);
-  const [id] = s.participants;
-  await tickAt(t, s, "2027-01-16T08:00");
-  for (const d of ["17", "18", "19", "20", "21", "22"]) {
-    await tickAt(t, s, `2027-01-${d}T08:00`);
-  }
-  const p = await participant(t, id!);
-  expect(p.silentDays).toBe(6);
-  expect(p.silencedAt ?? null).toBeNull();
-  const silent = await organizerNotes(t, s, "rotaSilent");
-  expect(silent).toHaveLength(1);
-  expect(silent[0]).toMatchObject({ name: "قارئ 1", count: 3 });
-  expect(await organizerNotes(t, s, "rotaSilenced")).toHaveLength(0);
-
-  await tickAt(t, s, "2027-01-23T08:00");
-  const silenced = await participant(t, id!);
-  expect(silenced.silentDays).toBe(7);
-  expect(silenced.silencedAt).toBe(dubai("2027-01-23T08:00"));
-  expect(await organizerNotes(t, s, "rotaSilenced")).toHaveLength(1);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(1);
-
-  // No more silent days are counted for someone already silenced.
-  await tickAt(t, s, "2027-01-24T08:00");
-  expect((await participant(t, id!)).silentDays).toBe(7);
-  expect(await organizerNotes(t, s, "rotaSilenced")).toHaveLength(1);
-});
-
-test("a day counts as silent only for a participant who held a read and had joined before it began", async () => {
-  const t = convexTest(schema, modules);
-  const s = await setup(t, [
-    { slot: 2 },
-    { slot: 3, joinedAt: dubai("2027-01-16T10:00") },
-    { slot: 4, joinedAt: null },
-    { slot: 5, stoppedAt: 1 },
-  ]);
-  // The first reader's only read on day 1 moves to the late joiner: no read, no silent day.
-  const [reader, late, never, stopped] = s.participants;
-  await tickAt(t, s, "2027-01-16T08:00");
-  const day = await firstDay(t, s);
-  for (const r of await readsOf(t, day._id)) {
-    if (r.juz === 2) {
-      await t.run((ctx) => ctx.db.patch(r._id, { readerId: late }));
-    }
-  }
-  await tickAt(t, s, "2027-01-17T08:00"); // closes day 1
-  expect((await participant(t, reader!)).silentDays ?? 0).toBe(0);
-  // Joined after day 1 began: day 1 doesn't count against them.
-  expect((await participant(t, late!)).silentDays ?? 0).toBe(0);
-  expect((await participant(t, never!)).silentDays ?? 0).toBe(0);
-  expect((await participant(t, stopped!)).silentDays ?? 0).toBe(0);
-
-  await tickAt(t, s, "2027-01-18T08:00"); // closes day 2
-  expect((await participant(t, reader!)).silentDays).toBe(1);
-  expect((await participant(t, late!)).silentDays).toBe(1);
-  expect((await participant(t, never!)).silentDays ?? 0).toBe(0);
-  expect((await participant(t, stopped!)).silentDays ?? 0).toBe(0);
 });
 
 test("closing a number-30 day queues the cycle message for readers who held a slot all cycle", async () => {
@@ -521,72 +424,4 @@ test("no reminder for an open day that isn't dated today", async () => {
   await tickAt(t, s, "2027-01-17T17:00");
   expect((await firstDay(t, s)).closedAt).toBeNull();
   expect(await outbox(t, "reminder")).toEqual([]);
-});
-
-test("a day that closes while the khatma is paused doesn't count toward silence", async () => {
-  const t = convexTest(schema, modules);
-  const s = await setup(t, [{ slot: 2 }]);
-  const [id] = s.participants;
-  await tickAt(t, s, "2027-01-16T08:00");
-  await t.run(async (ctx) => {
-    const k = await ctx.db.get(s.khatmaId);
-    await ctx.db.patch(s.khatmaId, { rota: { ...k!.rota!, pausedAt: 1 } });
-  });
-  await tickAt(t, s, "2027-01-17T08:00");
-  expect((await firstDay(t, s)).closedAt).not.toBeNull();
-  expect((await participant(t, id!)).silentDays ?? 0).toBe(0);
-});
-
-function setSetting(t: T, key: string, value: number) {
-  return t.run((ctx) =>
-    ctx.db.insert("settings", { key, value, updatedAt: 0 }),
-  );
-}
-
-async function closeDays(t: T, s: Setup, from: number, to: number) {
-  for (let d = from; d <= to; d++) {
-    await tickAt(t, s, `2027-01-${String(d).padStart(2, "0")}T08:00`);
-  }
-}
-
-test("the notice goes once when the count first reaches a lowered threshold, not again", async () => {
-  const t = convexTest(schema, modules);
-  const s = await setup(t, [{ slot: 2 }]);
-  const [id] = s.participants;
-  await setSetting(t, "rotaSilenceNoticeDays", 2);
-  await t.run((ctx) => ctx.db.patch(id!, { silentDays: 4 }));
-  // Already past the threshold: closing another silent day tells no one.
-  await closeDays(t, s, 16, 17);
-  expect((await participant(t, id!)).silentDays).toBe(5);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(0);
-
-  // A reply resets the count; reaching the threshold again gives one notice.
-  await t.run((ctx) => ctx.db.patch(id!, { silentDays: 0, lastReplyAt: 0 }));
-  await closeDays(t, s, 18, 19);
-  expect((await participant(t, id!)).silentDays).toBe(2);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(1);
-  await closeDays(t, s, 20, 20);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(1);
-});
-
-test("when the notice threshold is not below the stop threshold only the silencing note goes", async () => {
-  const t = convexTest(schema, modules);
-  const s = await setup(t, [{ slot: 2 }]);
-  const [id] = s.participants;
-  await setSetting(t, "rotaSilenceNoticeDays", 5);
-  await setSetting(t, "rotaSilenceStopDays", 3);
-  await closeDays(t, s, 16, 19);
-  expect((await participant(t, id!)).silencedAt).not.toBeNull();
-  expect(await organizerNotes(t, s, "rotaSilenced")).toHaveLength(1);
-  expect(await organizerNotes(t, s, "rotaSilent")).toHaveLength(0);
-});
-
-test("when the notice and stop thresholds are equal only the silencing note goes", async () => {
-  const t2 = convexTest(schema, modules);
-  const s2 = await setup(t2, [{ slot: 2 }]);
-  await setSetting(t2, "rotaSilenceNoticeDays", 3);
-  await setSetting(t2, "rotaSilenceStopDays", 3);
-  await closeDays(t2, s2, 16, 19);
-  expect(await organizerNotes(t2, s2, "rotaSilenced")).toHaveLength(1);
-  expect(await organizerNotes(t2, s2, "rotaSilent")).toHaveLength(0);
 });

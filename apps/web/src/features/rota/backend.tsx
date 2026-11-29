@@ -22,6 +22,7 @@ const organizerFunctions = {
   moveJuz: api.rota.moveJuz,
   freeJuz: api.rota.freeJuz,
   renameParticipant: api.rota.renameParticipant,
+  resumeMessages: api.rota.resumeMessages,
   removeParticipant: api.rota.removeParticipant,
   addSaved: api.rota.addSaved,
   addSavedMany: api.rota.addSavedMany,

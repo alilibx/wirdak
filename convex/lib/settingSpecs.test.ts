@@ -122,6 +122,11 @@ test("rota limits have their own ranges", () => {
   expect(validateSetting("rotaMaxActivePerOrganizer", 0)).toBe("out_of_range");
   expect(validateSetting("rotaMaxActivePerOrganizer", 2)).toBeNull();
   expect(validateSetting("rotaMaxSlotsPerPerson", 31)).toBe("out_of_range");
-  expect(validateSetting("rotaSilenceStopDays", 1)).toBe("out_of_range");
-  expect(validateSetting("rotaSilenceNoticeDays", 3)).toBeNull();
+  expect(validateSetting("rotaMissStopCount", 0)).toBeNull();
+  expect(validateSetting("rotaMissStopCount", 1)).toBe("out_of_range");
+  expect(validateSetting("rotaMissStopCount", 2)).toBeNull();
+  expect(validateSetting("rotaMissStopCount", 30)).toBeNull();
+  expect(validateSetting("rotaMissStopCount", 31)).toBe("out_of_range");
+  expect(validateSetting("rotaMissStopCount", 2.5)).toBe("wrong_type");
+  expect(validateSetting("rotaMissWarningTemplateOn", true)).toBeNull();
 });

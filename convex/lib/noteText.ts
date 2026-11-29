@@ -22,6 +22,9 @@ export const NOTE_KINDS = [
   "rotaSilent",
   "rotaSilenced",
   "rotaStopped",
+  "rotaMissWarned",
+  "rotaMissUnwarned",
+  "rotaMissStopped",
   "rotaEnabled",
   "coOrganizerNow",
 ] as const;
@@ -120,6 +123,27 @@ function ajzaa(n: number): string {
   return `${toWesternDigits(n)} جزءاً`;
 }
 
+/** «آخر …»: مرة, مرتين, 3 مرات, 11 مرة. */
+export function times(n: number): string {
+  if (n === 1) return "مرة";
+  if (n === 2) return "مرتين";
+  const rest = n % 100;
+  return `${toWesternDigits(n)} ${rest >= 3 && rest <= 10 ? "مرات" : "مرة"}`;
+}
+
+/** «عند …», «لم يقرأ جزأه …»: مرتين متتاليتين, 5 مرات متتالية, 14 مرة متتالية. */
+export function timesInRow(n: number): string {
+  return n === 2 ? "مرتين متتاليتين" : `${times(n)} متتالية`;
+}
+
+/**
+ * The reading days in a row a reader left their juz' unread, after «لم يقرأ
+ * جزأه»: آخر مرة, مرتين متتاليتين, 5 مرات متتالية, 14 مرة متتالية.
+ */
+function missedTimes(n: number): string {
+  return n === 1 ? "آخر مرة" : timesInRow(n);
+}
+
 /** The weekday within 6 days, otherwise the day and month. */
 function when(until: number, now: number): string {
   if (until - now <= 6 * DAY_MS) return weekdayFormat.format(until);
@@ -167,10 +191,18 @@ export function noteText(n: NoteTextInput, now: number = Date.now()): string {
       return `ختمة اليوم: ${toWesternDigits(n.count ?? 0)} من 30 جزءاً تمّت.`;
     case "rotaJoinRequest":
       return `طلب انضمام من ${n.name ?? ""}.`;
+    // The old silence rule's notes: `count` is days without a reply.
     case "rotaSilent":
       return `لم يردّ ${n.name ?? ""} منذ ${counted(n.count ?? 0, DAYS)}.`;
     case "rotaSilenced":
       return `أوقفنا رسائل الختمة إلى ${n.name ?? ""} لأنه لم يردّ منذ مدة.`;
+    // `count` is the reading days in a row the reader left their juz' unread.
+    case "rotaMissWarned":
+      return `لم يقرأ ${n.name ?? ""} جزأه ${missedTimes(n.count ?? 1)}، وأرسلنا إليه تنبيهاً.`;
+    case "rotaMissUnwarned":
+      return `لم يقرأ ${n.name ?? ""} جزأه ${missedTimes(n.count ?? 1)}، ولم نستطع تنبيهه على واتساب. تواصل معه.`;
+    case "rotaMissStopped":
+      return `أوقفنا رسائل الختمة إلى ${n.name ?? ""} لأنه لم يقرأ جزأه ${missedTimes(n.count ?? 1)}.`;
     case "rotaStopped":
       return `أوقف ${n.name ?? ""} رسائل الختمة.`;
     case "coOrganizerNow":

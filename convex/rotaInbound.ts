@@ -13,7 +13,13 @@ import { readsFor } from "./lib/rota";
 import { organizerRecipients } from "./lib/organizerRecipients";
 import { notify } from "./notes";
 import { celebrateIfComplete, completeIfDone } from "./rotaDays";
-import { takeFreeJuzToday, titled, welcomeMessage } from "./rotaOutbox";
+import {
+  markTold,
+  takeFreeJuzToday,
+  titled,
+  welcomeMessage,
+  welcomeReads,
+} from "./rotaOutbox";
 import { isStaging, MAX_BUTTON_TITLE, MAX_REPLY_BUTTONS } from "./whatsapp";
 import { findJoinCode } from "./lib/rotaJoin";
 import { decodePayload, encodePayload } from "./lib/rotaPayload";
@@ -29,6 +35,7 @@ import {
   manyKhatmasText,
   notOnListText,
   notYetText,
+  silencedText,
   stopText,
   lateThanksText,
   thanksText,
@@ -68,6 +75,11 @@ const about = (khatma: Khatma, text: string) => reply(titled(khatma, text));
 
 const isActive = (p: Participant) => p.removedAt == null;
 const hasJoined = (p: Participant) => isActive(p) && p.joinedAt != null;
+/**
+ * Stopped by Wirdak: after missed ajza' (only an organizer turns them back
+ * on) or, before that rule, by the silence rule (`recordReply` undoes those).
+ */
+const isSilenced = (p: Participant) => p.silencedAt != null;
 
 /** A declined join request holds off another from the same phone for this long. */
 const DECLINED_COOLDOWN_MS = 7 * 86_400_000;
@@ -118,9 +130,13 @@ async function openWindow(
 }
 
 /**
- * Counts the message as a reply from each of the phone's participants, which
- * resets the silence count and turns messages a silence stopped back on.
- * Returns the phone's active participants.
+ * Counts the message as a reply from each of the phone's participants. A
+ * reply changes nothing else: the miss count follows reads, and messages
+ * stopped after missed ajza' stay stopped until an organizer turns them back
+ * on. Someone the old silence rule stopped (days without a reply) still comes
+ * back with any reply, as that rule promised: their stop has no
+ * `missWarnedAt`, which every stop after missed ajza' has. Returns the
+ * phone's active participants, as they are now.
  */
 async function recordReply(
   ctx: MutationCtx,
@@ -131,13 +147,15 @@ async function recordReply(
     .query("rotaParticipants")
     .withIndex("by_phone", (q) => q.eq("phone", phone))
     .collect();
-  const active = rows.filter(isActive);
-  for (const p of active) {
-    await ctx.db.patch(p._id, {
+  const active: Participant[] = [];
+  for (const p of rows.filter(isActive)) {
+    const back = isSilenced(p) && p.missWarnedAt == null;
+    const patch = {
       lastReplyAt: now,
-      silentDays: 0,
-      silencedAt: null,
-    });
+      ...(back ? { silencedAt: null, silentDays: 0 } : {}),
+    };
+    await ctx.db.patch(p._id, patch);
+    active.push({ ...p, ...patch });
   }
   if (active.length > 0) await refreshPhone(ctx, phone);
   return active;
@@ -304,7 +322,9 @@ async function answerDay(
  * A tap on a rota message's button. The payload names a day and a
  * participant, and only that participant's own phone may act on it: from any
  * other phone nothing changes. A tap on another deployment's message is
- * left for the relay.
+ * left for the relay. For a reader whose messages stopped after missed ajza',
+ * «أتممت» still records the read (it was read), and every answer but the dua
+ * says their messages are stopped; none of it turns them back on.
  */
 async function answerTap(
   ctx: MutationCtx,
@@ -328,6 +348,13 @@ async function answerTap(
   const dayId = ctx.db.normalizeId("rotaDays", decoded.dayId);
   const day = dayId ? await ctx.db.get(dayId) : null;
   if (!day || day.khatmaId !== participant.khatmaId) return [reply(helpText)];
+  if (isSilenced(participant)) {
+    const recorded =
+      decoded.action === "done"
+        ? await answerDay(ctx, khatma, participant, day, "done", now)
+        : [];
+    return [...recorded, about(khatma, silencedText)];
+  }
   return await answerDay(ctx, khatma, participant, day, decoded.action, now);
 }
 
@@ -382,7 +409,8 @@ async function takeUpOrganizing(
 /**
  * A join message for a rota khatma, or null when this deployment has no such
  * khatma. An archived khatma only says it has ended. A listed phone joins (or rejoins
- * after «إيقاف»); any other phone files one open join request, and the
+ * after «إيقاف»; one stopped after missed ajza' only hears that, and stays
+ * stopped); any other phone files one open join request, and the
  * organizer is told once. A blocked number gets no request and no reply, and
  * a number declined in the last 7 days gets the reply but no new request.
  * A join never signs anyone in.
@@ -469,10 +497,25 @@ async function join(
     joinedAt: joined.joinedAt,
     stoppedAt: null,
     personId: joined.personId,
+    // Days they had stopped the messages weren't misses, so back from «إيقاف»
+    // they start the count again, from a day that starts after now.
+    ...(participant.stoppedAt != null && !isSilenced(participant)
+      ? {
+          missCount: 0,
+          missWarnedAt: null,
+          missUnwarnedAt: null,
+          resumedAt: args.now,
+        }
+      : {}),
   });
   if (participant.joinedAt == null) {
     await takeFreeJuzToday(ctx, rota, khatma._id, joined._id, args.now);
   }
+  // The join message undoes «إيقاف», but not a stop after missed ajza'.
+  if (isSilenced(participant)) return [about(khatma, silencedText)];
+  // The welcome names today's juz' when there is one: it's how they hear of it.
+  const today = await welcomeReads(ctx, khatma, joined, args.now);
+  if (today) await markTold(ctx, today.reads, joined._id);
   return [await welcome(ctx, khatma, joined, args.now)];
 }
 
@@ -548,13 +591,17 @@ function distinctTitles(titles: string[]): string[] {
  * (so a «تم» meant for that juz' never marks another one); with several, the
  * reply asks which khatma,
  * with one button per khatma (or, with more than buttons fit, names them),
- * and changes nothing.
+ * and changes nothing. A «تم» for a khatma whose messages stopped after missed
+ * ajza' records the read and says they're stopped. `notices` say that for
+ * each such running khatma, and stand in for the reply when nothing was open
+ * and every running khatma of theirs is stopped that way (`onlySilenced`).
  */
 async function answerTyped(
   ctx: MutationCtx,
   joined: Participant[],
   action: "done" | "notYet",
   now: number,
+  silenced: { notices: InboundReply[]; onlySilenced: boolean },
 ): Promise<InboundReply[]> {
   const open: { participant: Participant; khatma: Khatma; day: Day }[] = [];
   let anyRead = false;
@@ -578,9 +625,15 @@ async function answerTyped(
   }
   if (open.length === 1) {
     const [{ participant, khatma, day }] = open as [(typeof open)[number]];
-    return await answerDay(ctx, khatma, participant, day, action, now);
+    const replies = await answerDay(ctx, khatma, participant, day, action, now);
+    return isSilenced(participant)
+      ? [...replies, about(khatma, silencedText)]
+      : replies;
   }
-  if (open.length === 0) return [reply(anyRead ? alreadyText : helpText)];
+  if (open.length === 0) {
+    if (silenced.onlySilenced) return silenced.notices;
+    return [reply(anyRead ? alreadyText : helpText)];
+  }
   const titles = open.map(({ khatma }) => khatmaTitle(khatma));
   if (open.length > MAX_REPLY_BUTTONS) return [reply(manyKhatmasText(titles))];
   const buttonTitles = distinctTitles(titles);
@@ -614,6 +667,29 @@ async function allEnded(
     if (!newest || khatma.createdAt > newest.createdAt) newest = khatma;
   }
   return newest;
+}
+
+/**
+ * Where the phone's messages stopped after missed ajza', among its running
+ * khatmas: «رسائل الختمة متوقفة لك» for each, and whether those are all the
+ * running khatmas it reads in. Ended khatmas don't count either way.
+ */
+async function silencedIn(
+  ctx: MutationCtx,
+  joined: Participant[],
+): Promise<{ notices: InboundReply[]; onlySilenced: boolean }> {
+  const notices: InboundReply[] = [];
+  const listening: Participant[] = [];
+  for (const p of joined) {
+    const khatma = await ctx.db.get(p.khatmaId);
+    if (!khatma || isArchived(khatma)) continue;
+    if (isSilenced(p)) notices.push(about(khatma, silencedText));
+    else listening.push(p);
+  }
+  return {
+    notices,
+    onlySilenced: notices.length > 0 && listening.length === 0,
+  };
 }
 
 /** Whether the phone is on any rota khatma's list (not removed). */
@@ -708,13 +784,25 @@ async function route(
   if (word === null && args.mayBeSignIn) return NONE;
   const ended = await allEnded(ctx, joined);
   if (ended) return [about(ended, endedText)];
+  // A khatma that stopped their messages after missed ajza' takes a «تم» (it
+  // was read) and nothing else, and says so when it's all they read in.
+  const silenced = await silencedIn(ctx, joined);
   switch (word) {
     case "done":
+      return await answerTyped(ctx, joined, word, args.now, silenced);
     case "notYet":
-      return await answerTyped(ctx, joined, word, args.now);
+      if (silenced.onlySilenced) return silenced.notices;
+      return await answerTyped(
+        ctx,
+        joined.filter((p) => !isSilenced(p)),
+        word,
+        args.now,
+        silenced,
+      );
     case "dua":
       return [reply(duaText())];
     case null:
-      return joined.length === 0 ? NONE : [reply(helpText)];
+      if (joined.length === 0) return NONE;
+      return silenced.onlySilenced ? silenced.notices : [reply(helpText)];
   }
 }

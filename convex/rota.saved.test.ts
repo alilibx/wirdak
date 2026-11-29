@@ -876,7 +876,7 @@ test("startAgain copies the slots and settings, and nobody has joined", async ()
         joinedAt: NOW,
         stoppedAt: NOW,
         silencedAt: NOW,
-        silentDays: 3,
+        missCount: 3,
         lastReplyAt: NOW,
       });
     }
@@ -916,7 +916,7 @@ test("startAgain copies the slots and settings, and nobody has joined", async ()
     expect(row.stoppedAt ?? null).toBeNull();
     expect(row.silencedAt ?? null).toBeNull();
     expect(row.lastReplyAt ?? null).toBeNull();
-    expect(row.silentDays ?? 0).toBe(0);
+    expect(row.missCount ?? 0).toBe(0);
   }
   expect(rows.find((r) => r.name === "عضو 1")?.phoneHidden).toBe(true);
   expect(rows.find((r) => r.name === "علي")?.phoneHidden).toBeUndefined();

@@ -78,6 +78,7 @@ function peopleView(people: Person[]) {
     joined: false,
     stopped: false,
     silenced: false,
+    silencedNoReply: false,
     heldSlots: p.juz.length,
     shared: [] as number[],
     ...p,

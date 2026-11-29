@@ -384,6 +384,9 @@ export const insertAgain = internalMutation({
           ...(rota.lateTapMs !== undefined
             ? { lateTapMs: rota.lateTapMs }
             : {}),
+          ...(rota.missStopCount !== undefined
+            ? { missStopCount: rota.missStopCount }
+            : {}),
           pausedAt: null,
           pauseDates: [],
           archivedAt: null,
@@ -673,6 +676,22 @@ export const renameParticipant = sessionMutation({
     return ops.renameParticipant(ctx, khatma, rota, args, {
       personId: person._id,
     });
+  },
+});
+
+/** «أعد الرسائل إليه»: for whoever has People. */
+export const resumeMessages = sessionMutation({
+  args: {
+    inviteCode: v.string(),
+    participantId: v.id("rotaParticipants"),
+  },
+  handler: async (ctx, args): ReturnType<typeof ops.resumeMessages> => {
+    const { khatma, rota } = await requireRotaOrganizer(
+      ctx,
+      args.inviteCode,
+      "people",
+    );
+    return ops.resumeMessages(ctx, khatma, rota, args);
   },
 });
 
@@ -1041,6 +1060,7 @@ export const update = sessionMutation({
     timeZone: v.optional(v.string()),
     messages: v.optional(rotaMessagesValidator),
     lateTapMs: v.optional(v.union(v.number(), v.null())),
+    missStopCount: v.optional(v.union(v.number(), v.null())),
     cheer: v.optional(v.union(cheerConfigValidator, v.null())),
   },
   handler: async (ctx, args): ReturnType<typeof ops.update> => {

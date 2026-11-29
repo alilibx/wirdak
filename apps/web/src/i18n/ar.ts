@@ -647,6 +647,7 @@ export const ar = {
         "رتّب الأوقات: رسالة الجزء أولاً، ثم التذكير، ثم الأجزاء غير المقروءة، ثم الملخّص.",
       invalid_zone: "التوقيت غير صحيح.",
       invalid_cheer: "المدة بين رسائل التشجيع غير صحيحة.",
+      invalid_miss_stop: "اختر عدد الأجزاء من القائمة.",
       not_reading_date: "هذا اليوم ليس يوم قراءة.",
       past: "هذا اليوم مضى.",
       archived: "هذه الختمة مؤرشفة، فلا يمكن تغييرها.",
@@ -736,6 +737,25 @@ export const ar = {
     notJoinedMe: "لم تنضمّ بعد · انضمّ الآن",
     stoppedMessages: "أوقف الرسائل",
     silencedMessages: "أوقفنا الرسائل",
+    // Messages stopped after missed ajza': only an organizer turns them back on.
+    resumeMessages: "أعد الرسائل إليه",
+    resumeMessagesMe: "أعد الرسائل إليّ",
+    resumeHint:
+      "توقفت رسائل الختمة إليه لأنه لم يقرأ جزأه مرات متتالية. يبدأ العدّ بعدها من جديد.",
+    resumeHintMe:
+      "توقفت رسائل الختمة إليك لأنك لم تقرأ جزأك مرات متتالية. يبدأ العدّ بعدها من جديد.",
+    // Stopped by the old silence rule (days without a reply): any message of theirs brings them back too.
+    resumeHintNoReply:
+      "توقفت رسائل الختمة إليه لأنه لم يردّ مدة طويلة. تعود إن أرسل أي رسالة، أو تعيدها له من هنا.",
+    resumeHintNoReplyMe:
+      "توقفت رسائل الختمة إليك لأنك لم تردّ مدة طويلة. تعود إن أرسلت أي رسالة، أو تعيدها من هنا.",
+    resumed: (name: string) => `عادت رسائل الختمة إلى ${name}.`,
+    resumedMe: "عادت رسائل الختمة إليك.",
+    // They sent «إيقاف» too: the count starts again, but nothing reaches them until they rejoin.
+    resumedStillStopped: (name: string) =>
+      `بدأ عدّ أجزاء ${name} من جديد، لكنه أوقف رسائل الختمة بنفسه، فلن تصله حتى يرسل رسالة الانضمام مرة أخرى.`,
+    resumedStillStoppedMe:
+      "بدأ عدّ أجزائك من جديد، لكنك أوقفت رسائل الختمة بنفسك، فلن تصلك حتى ترسل رسالة الانضمام مرة أخرى.",
     requestsHeading: "طلبات الانضمام",
     requestLine: (name: string | null, phone: string) =>
       name ? `${name} · ${phone}` : phone,
@@ -1025,8 +1045,20 @@ export const ar = {
           : hours === 2
             ? "ساعتان"
             : `${toWesternDigits(hours)} ${hours <= 10 ? "ساعات" : "ساعة"}`,
+    missStopLabel: "إيقاف رسائل من لم يقرأ جزأه مرات متتالية",
+    missStopHint:
+      "إذا لم يقرأ أحدٌ جزأه هذا العدد من المرات متتالية، توقفت رسائل الختمة إليه، ونرسل إليه تنبيهاً في كلٍّ من المرتين اللتين قبلها. لا نوقفها قبل أن نرسل إليه تنبيهاً، وإن تعذّر ذلك أخبرناك. تعيد رسائله من «المشاركون»، ومن له أكثر من جزء يُعدّ له كل يوم قراءة مرة واحدة.",
+    missStopOption: (n: number) =>
+      n === 0
+        ? "لا توقف"
+        : counted(n, {
+            one: "مرة واحدة",
+            two: "مرتين",
+            few: "مرات",
+            many: "مرة",
+          }),
     locked: "هذه الرسالة لا يمكن إيقافها.",
-    saveTimes: "احفظ الأوقات",
+    saveTimes: "احفظ",
     detailsHeading: "الختمة",
     nameLabel: "اسم الختمة",
     timeZoneLabel: "التوقيت",

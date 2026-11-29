@@ -101,18 +101,19 @@ export const SETTING_DEFAULTS = {
   /** active (not archived) rota khatmas one organizer may have */
   rotaMaxActivePerOrganizer: 2,
   rotaMaxSlotsPerPerson: 3,
-  /** days a participant sends no reply before the organizer is told */
-  rotaSilenceNoticeDays: 3,
-  /** days a participant sends no reply before their messages stop */
-  rotaSilenceStopDays: 7,
+  /**
+   * reading days in a row with a juz' unread that stop a reader's messages, 0 for never;
+   * the reader is warned at the two before. Each khatma can choose its own.
+   */
+  rotaMissStopCount: 5,
+  /** Meta approved `wirdak_rota_miss_warning`: warnings go outside the 24-hour window too */
+  rotaMissWarningTemplateOn: false,
   /** organizers can mark a pool juz' done for someone else */
   markDoneForOthersOn: true,
   /** the «قرأه:» picker shows; off records every organizer mark as «لا أعرف» */
   markDoneNameOn: true,
   /** organizers can mark done during the late window after midnight */
   organizerLateMarkOn: true,
-  /** naming a rota reader counts as their reply for the silence rule */
-  namedCountsAsReplyOn: true,
   /** owners can name co-organizers */
   coOrganizersOn: true,
   /** co-organizers per khatma */

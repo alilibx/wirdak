@@ -125,8 +125,13 @@ type PersonState = {
   joined: boolean;
   /** They sent «إيقاف». */
   stopped: boolean;
-  /** Wirdak stopped messaging them after days without a reply. */
+  /** Wirdak stopped messaging them after missed ajza' in a row, until an organizer turns it back on. */
   silenced: boolean;
+  /**
+   * Stopped by the old silence rule instead (days without a reply, so no
+   * `missWarnedAt`): any message of theirs turns it back on too.
+   */
+  silencedNoReply: boolean;
   /** They run the khatma, so nobody can take them out of it. */
   isOrganizer: boolean;
   /** The owner named them a co-organizer: only the owner can take them out. */
@@ -233,6 +238,7 @@ function personState(
     joined: p.joinedAt != null,
     stopped: p.stoppedAt != null,
     silenced: p.silencedAt != null,
+    silencedNoReply: p.silencedAt != null && p.missWarnedAt == null,
     hasAccount: withAccount.has(p._id),
   };
 }
@@ -1008,6 +1014,42 @@ export async function renameParticipant(
   if (name === null) return { error: "bad_name" };
   await setParticipantName(ctx, khatma, participant, name, actor);
   return { ok: true };
+}
+
+/**
+ * Turns messages stopped after missed ajza' back on, and starts the count
+ * again: the organizer decides, after hearing the reader out. A day that
+ * started before now isn't counted (`resumedAt`): its juz' message never went
+ * to them. Changes nothing for someone whose messages weren't stopped that
+ * way (`changed` false). `stillStopped` says they sent «إيقاف» themselves, so
+ * nothing reaches them until they send the join message.
+ */
+export async function resumeMessages(
+  ctx: MutationCtx,
+  khatma: Doc<"khatmas">,
+  _rota: RotaConfig,
+  args: { participantId: Id<"rotaParticipants"> },
+): Promise<
+  { ok: true; changed: boolean; stillStopped: boolean } | { error: "not_found" }
+> {
+  const participant = await activeParticipant(
+    ctx,
+    khatma._id,
+    args.participantId,
+  );
+  if (!participant) return { error: "not_found" };
+  const stillStopped = participant.stoppedAt != null;
+  if (participant.silencedAt == null) {
+    return { ok: true, changed: false, stillStopped };
+  }
+  await ctx.db.patch(participant._id, {
+    silencedAt: null,
+    missCount: 0,
+    missWarnedAt: null,
+    missUnwarnedAt: null,
+    resumedAt: Date.now(),
+  });
+  return { ok: true, changed: true, stillStopped };
 }
 
 // ---------------------------------------------------------------------------

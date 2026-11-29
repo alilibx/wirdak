@@ -65,6 +65,7 @@ const baseSettings = {
   upcoming: ["2026-11-27", "2026-11-28", "2026-11-29"],
   quiet: { startHour: 22, endHour: 7 },
   lateTap: { override: null, defaultMs: 28_800_000 },
+  missStop: { override: null as number | null, defaultCount: 5 },
   access: { owner: true, readings: true, people: true, settings: true },
   cheer: {
     override: null,
@@ -336,6 +337,62 @@ describe("RotaSettingsPage", () => {
       expect(m.fns.update).toHaveBeenCalledWith(
         expect.objectContaining({ lateTapMs: 7_200_000 }),
       );
+    });
+
+    it("shows the admin's default stop count until the khatma has its own, with the hint", () => {
+      renderPage();
+      const picker = within(section(t.rota.messagesHeading)).getByLabelText(
+        t.rota.missStopLabel,
+      ) as HTMLSelectElement;
+      expect(picker.value).toBe("5");
+      expect(Array.from(picker.options).map((o) => o.textContent)).toEqual([
+        "3 مرات",
+        "4 مرات",
+        "5 مرات",
+        "7 مرات",
+        "10 مرات",
+        "14 مرة",
+        "21 مرة",
+        "30 مرة",
+        "لا توقف",
+      ]);
+      expect(screen.getByText(t.rota.missStopHint)).toBeInTheDocument();
+      // Someone with more than one juz' is counted once per reading day.
+      expect(t.rota.missStopHint).toContain("كل يوم قراءة مرة واحدة");
+    });
+
+    it("keeps a count the picker doesn't offer, in order", () => {
+      m.settings = {
+        ...structuredClone(baseSettings),
+        missStop: { override: 2, defaultCount: 5 },
+      };
+      renderPage();
+      const picker = within(section(t.rota.messagesHeading)).getByLabelText(
+        t.rota.missStopLabel,
+      ) as HTMLSelectElement;
+      expect(picker.value).toBe("2");
+      expect(picker.options[0]?.textContent).toBe("مرتين");
+    });
+
+    it("saves the khatma's own stop count, or «لا توقف», with the message times", async () => {
+      const user = userEvent.setup();
+      renderPage();
+      const save = within(section(t.rota.messagesHeading)).getByRole("button", {
+        name: t.rota.saveTimes,
+      });
+      expect(save).toBeDisabled();
+      await user.selectOptions(
+        within(section(t.rota.messagesHeading)).getByLabelText(
+          t.rota.missStopLabel,
+        ),
+        t.rota.missStopOption(0),
+      );
+      await user.click(save);
+      expect(m.fns.update).toHaveBeenCalledWith({
+        ...args,
+        messages: baseSettings.messages,
+        missStopCount: 0,
+      });
     });
 
     it("saves the khatma's own cheer settings beside the messages", async () => {

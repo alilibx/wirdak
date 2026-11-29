@@ -357,6 +357,24 @@ export const renameParticipant = adminMutation({
   },
 });
 
+export const resumeMessages = adminMutation({
+  args: {
+    khatmaId: v.id("khatmas"),
+    participantId: v.id("rotaParticipants"),
+  },
+  handler: async (ctx, args): ReturnType<typeof ops.resumeMessages> => {
+    const { khatma, rota } = await requireLiveRota(ctx, args.khatmaId);
+    const result = await ops.resumeMessages(ctx, khatma, rota, args);
+    return audited(
+      ctx,
+      args,
+      "resumeMessages",
+      result,
+      "changed" in result && result.changed,
+    );
+  },
+});
+
 export const removeParticipant = adminMutation({
   args: {
     khatmaId: v.id("khatmas"),
@@ -561,6 +579,7 @@ export const update = adminMutation({
     timeZone: v.optional(v.string()),
     messages: v.optional(rotaMessagesValidator),
     lateTapMs: v.optional(v.union(v.number(), v.null())),
+    missStopCount: v.optional(v.union(v.number(), v.null())),
     cheer: v.optional(v.union(cheerConfigValidator, v.null())),
   },
   handler: async (ctx, args): ReturnType<typeof ops.update> => {

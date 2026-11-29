@@ -5,6 +5,8 @@ import {
   juzList,
   juzPhrase,
   juzPhraseGenitive,
+  times,
+  timesInRow,
   type JuzPartners,
 } from "./noteText";
 import { khatmaTitle, type TemplateMessage } from "./whatsappTemplates";
@@ -32,6 +34,8 @@ export const ROTA_ASSIGNED = "wirdak_rota_assigned_v2";
 export const ROTA_COVERED = "wirdak_rota_covered_v2";
 export const ROTA_COMPLETE = "wirdak_rota_complete";
 export const ROTA_CYCLE = "wirdak_rota_cycle";
+/** Pending Meta's approval: sent only once `rotaMissWarningTemplateOn` says so. */
+export const ROTA_MISS_WARNING = "wirdak_rota_miss_warning";
 
 type Khatma = { name: string | null; createdAt: number };
 /** The payloads of the «أتممت» and «ليس بعد» buttons, in button order. */
@@ -141,6 +145,23 @@ export function cycleTemplate(khatma: Khatma): TemplateMessage {
 }
 
 /**
+ * The reader's juz' went unread `count` reading days in a row, and `stopAt`
+ * in a row stop their messages. The parameters carry their nouns, so the
+ * number agrees whatever it is.
+ */
+export function missWarningTemplate(
+  khatma: Khatma,
+  count: number,
+  stopAt: number,
+): TemplateMessage {
+  return {
+    name: ROTA_MISS_WARNING,
+    header: khatmaTitle(khatma),
+    body: [times(count), timesInRow(stopAt)],
+  };
+}
+
+/**
  * The free-form versions of the templates, for messages inside the 24-hour
  * window. Each repeats its template's body word for word, so a member reads
  * the same message in or out of the window.
@@ -163,6 +184,17 @@ export function completeText(number: number): string {
 
 export function coveredText(juz: number[]): string {
   return `تحديث على قراءتك: سُجِّلت اليوم قراءة ${juzPhraseGenitive(juz)} باسم قارئ آخر في هذه الختمة.`;
+}
+
+/**
+ * The miss warning inside the window. The last one before the stop says the
+ * next unread juz' stops the messages, which the template can only imply.
+ */
+export function missWarningText(count: number, stopAt: number): string {
+  const lead = `تحديث على قراءتك: لم تُسجَّل لك قراءة آخر ${times(count)} في هذه الختمة،`;
+  return count === stopAt - 1
+    ? `${lead} وتتوقف رسائلها إليك إن لم تُسجَّل قراءتك القادمة.`
+    : `${lead} وتتوقف رسائلها إليك عند ${timesInRow(stopAt)} دون قراءة.`;
 }
 
 export const cycleText =
@@ -295,6 +327,8 @@ export const notOnListText = "أرسلنا طلبك إلى منظّم الختم
 export const askOrganizerText = "تواصل مع منظّم الختمة ليضيفك.";
 export const stopText =
   "أوقفنا رسائل الختمة لك. لتعود إليها أرسل رسالة الانضمام مرة أخرى.";
+/** Any message from a reader whose messages stopped after missed ajza': only an organizer turns them back on. */
+export const silencedText = "رسائل الختمة متوقفة لك. تواصل مع منظّم الختمة.";
 export const helpText = "اضغط «أتممت» أو «ليس بعد» في رسالة جزئك.";
 export const whichKhatmaText = "لأي ختمة؟";
 /** A typed reply with more open khatmas than buttons fit: their titles, already formatted. */

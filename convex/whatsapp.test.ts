@@ -1168,8 +1168,7 @@ test("relay endpoint records relayed media as a reply and answers nothing", asyn
       addedAt: 0,
       removedAt: null,
       joinedAt: 0,
-      silentDays: 3,
-      silencedAt: 1,
+      missCount: 3,
     }),
   );
   const res = await relayPost(
@@ -1182,8 +1181,7 @@ test("relay endpoint records relayed media as a reply and answers nothing", asyn
   expect(sent).toEqual([]);
   expect(await t.run((ctx) => ctx.db.get(participantId))).toMatchObject({
     lastReplyAt: NOW,
-    silentDays: 0,
-    silencedAt: null,
+    missCount: 3,
   });
   expect(await t.run((ctx) => ctx.db.query("waContacts").collect())).toEqual([
     expect.objectContaining({ phone: "+971501234567", lastInboundAt: NOW }),

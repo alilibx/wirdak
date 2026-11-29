@@ -384,20 +384,19 @@ test("signing in on a named number sends coOrganizerNow once the account exists"
 
 test("notes about how people are doing reach co-organizers with People, never those with only Readings", async () => {
   const t = convexTest(schema, modules);
-  await setSetting(t, "rotaSilenceNoticeDays", 3);
-  await setSetting(t, "rotaSilenceStopDays", 7);
+  await setSetting(t, "rotaMissStopCount", 5);
   const { org, code, khatma } = await rotaSetup(t);
   const withReadings = await participant(t, code, org, "علي", ONLY("readings"));
   const withPeople = await participant(t, code, org, "سارة", ONLY("people"));
   const quiet = await participant(t, code, org, "خالد", null);
   const quieter = await participant(t, code, org, "منى", null);
   const leaving = await participant(t, code, org, "هدى", null);
-  // joined a while ago; one about to be noticed, one about to be silenced
+  // joined a while ago; one about to be warned, one warned and about to be stopped
   await t.run(async (ctx) => {
-    for (const [who, silentDays] of [
-      [quiet, 2],
-      [quieter, 6],
-      [leaving, 0],
+    for (const [who, missCount, missWarnedAt] of [
+      [quiet, 2, null],
+      [quieter, 4, MORNING - 86_400_000],
+      [leaving, 0, null],
     ] as const) {
       const row = await ctx.db
         .query("rotaParticipants")
@@ -407,16 +406,41 @@ test("notes about how people are doing reach co-organizers with People, never th
         .first();
       await ctx.db.patch(row!._id, {
         joinedAt: MORNING - 7 * 86_400_000,
-        silentDays,
+        missCount,
+        missWarnedAt,
       });
     }
   });
 
-  // day 1 starts, and a week later closes with no reply from either
+  // day 1 starts, and a week later closes with neither juz' read
   vi.setSystemTime(MORNING);
   await t.mutation(internal.rotaDays.tick, { khatmaId: khatma._id });
+  // their juz' messages reach them
+  for (const row of await t.run((ctx) =>
+    ctx.db.query("rotaOutbox").collect(),
+  )) {
+    await t.mutation(internal.rotaOutbox.markSent, { outboxId: row._id });
+    await t.mutation(internal.rotaOutbox.afterSend, {
+      outboxId: row._id,
+      delivered: true,
+    });
+  }
   vi.setSystemTime(MORNING + 7 * 86_400_000);
   await t.mutation(internal.rotaDays.tick, { khatmaId: khatma._id });
+  // the first one's warning goes out
+  const warnings = await t.run(async (ctx) =>
+    (await ctx.db.query("rotaOutbox").collect()).filter(
+      (r) => r.kind === "missWarning",
+    ),
+  );
+  expect(warnings).toHaveLength(1);
+  await t.mutation(internal.rotaOutbox.markSent, {
+    outboxId: warnings[0]!._id,
+  });
+  await t.mutation(internal.rotaOutbox.afterSend, {
+    outboxId: warnings[0]!._id,
+    delivered: true,
+  });
   // someone not on the list asks to join, and a participant sends «إيقاف»
   await t.mutation(internal.rotaInbound.handle, {
     phone: "+971505559999",
@@ -431,8 +455,8 @@ test("notes about how people are doing reach co-organizers with People, never th
   });
 
   const ABOUT_PEOPLE = [
-    "rotaSilent",
-    "rotaSilenced",
+    "rotaMissWarned",
+    "rotaMissStopped",
     "rotaJoinRequest",
     "rotaStopped",
   ];

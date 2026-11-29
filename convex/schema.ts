@@ -205,9 +205,13 @@ export default defineSchema({
       v.literal("rotaUnread"),
       v.literal("rotaSummary"),
       v.literal("rotaJoinRequest"),
+      // The old silence rule's notes (days without a reply), kept so stored ones still read.
       v.literal("rotaSilent"),
       v.literal("rotaSilenced"),
       v.literal("rotaStopped"),
+      v.literal("rotaMissWarned"),
+      v.literal("rotaMissUnwarned"),
+      v.literal("rotaMissStopped"),
       v.literal("rotaEnabled"),
       v.literal("coOrganizerNow"),
     ),
@@ -240,15 +244,36 @@ export default defineSchema({
     personId: v.union(v.id("people"), v.null()),
     addedAt: v.number(),
     removedAt: nullableNumber,
-    // WhatsApp state; missing means null (or 0 for `silentDays`).
+    // WhatsApp state; missing means null (or 0 for `missCount` and `silentDays`).
     /** Their own join message: the opt-in for business-started messages. */
     joinedAt: v.optional(nullableNumber),
     /** They sent «إيقاف». */
     stoppedAt: v.optional(nullableNumber),
-    /** Wirdak stopped messaging them after days without a reply. */
+    /**
+     * Wirdak stopped messaging them after too many reading days in a row with
+     * their juz' unread. Only an organizer turns it back on.
+     */
     silencedAt: v.optional(nullableNumber),
     lastReplyAt: v.optional(nullableNumber),
-    /** Reading days in a row they sent no reply. */
+    /** Reading days in a row that ended with a juz' of theirs unread. */
+    missCount: v.optional(v.number()),
+    /**
+     * When a miss warning of this streak actually went out; null until one
+     * does. Nobody is stopped without one.
+     */
+    missWarnedAt: v.optional(nullableNumber),
+    /**
+     * When the organizers were told that a miss warning of this streak couldn't
+     * reach them; null until then. Once per streak.
+     */
+    missUnwarnedAt: v.optional(nullableNumber),
+    /**
+     * When their messages last came back (an organizer's «أعد الرسائل إليه»,
+     * or their join message after «إيقاف»): a day that started before it isn't
+     * counted, since its juz' message never reached them.
+     */
+    resumedAt: v.optional(nullableNumber),
+    /** The old silence rule's count of days without a reply: no longer read or written. */
     silentDays: v.optional(v.number()),
     /**
      * Imported from a pool khatma: the organizer never sees this phone, so
@@ -363,6 +388,11 @@ export default defineSchema({
     partnerNotYetAt: v.optional(nullableNumber),
     /** Readers who answered «أتممت» after the juz' was already done. */
     thankedIds: v.optional(v.array(v.id("rotaParticipants"))),
+    /**
+     * Readers a message about this juz' reached that day (the juz' message, a
+     * reassignment, the reminder or a welcome): only they can miss it.
+     */
+    toldIds: v.optional(v.array(v.id("rotaParticipants"))),
   })
     .index("by_day_juz", ["dayId", "juz"])
     .index("by_reader_day", ["readerId", "dayId"])
@@ -433,9 +463,12 @@ export default defineSchema({
       v.literal("cycle"),
       v.literal("welcome"),
       v.literal("cheer"),
+      v.literal("missWarning"),
     ),
     juz: v.array(v.number()),
     number: nullableNumber,
+    /** A miss warning's count so far and the count that stops the messages. */
+    miss: v.optional(v.object({ count: v.number(), stopAt: v.number() })),
     /** Who finished, in a cheer that shows it. */
     name: v.optional(v.union(v.string(), v.null())),
     /** Who shares each of these ajza' with the reader, by juz'. */

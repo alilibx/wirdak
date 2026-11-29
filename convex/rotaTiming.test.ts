@@ -307,21 +307,21 @@ test("a typed «تم» reaches the older unread juz' first, then today's", async
   expect(await doneReads(t, today!._id)).toHaveLength(1);
 });
 
-test("a late tap saves a reader from a silent day: the count waits for the window", async () => {
+test("a late tap saves a reader from a missed day: the count waits for the window", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);
   await tickAt(t, s, "2027-01-16T00:00");
   await tickAt(t, s, "2027-01-16T08:00");
   await tickAt(t, s, "2027-01-17T00:00");
-  const silent = () =>
-    t.run(async (ctx) => (await ctx.db.get(s.participantId))?.silentDays ?? 0);
-  expect(await silent()).toBe(0);
+  const missed = () =>
+    t.run(async (ctx) => (await ctx.db.get(s.participantId))?.missCount ?? 0);
+  expect(await missed()).toBe(0);
   const [old] = await days(t, s);
   expect(old?.settledAt).toBeNull();
 
   await tap(t, s, old!._id, "done", "2027-01-17T01:00");
   await tickAt(t, s, "2027-01-17T08:00");
-  expect(await silent()).toBe(0);
+  expect(await missed()).toBe(0);
   expect((await days(t, s))[0]?.settledAt).toBe(dubai("2027-01-17T08:00"));
 });
 
@@ -330,13 +330,23 @@ test("a reader who never answers is counted once, when the window ends", async (
   const s = await setup(t);
   await tickAt(t, s, "2027-01-16T00:00");
   await tickAt(t, s, "2027-01-16T08:00");
+  // Their juz' message reached them.
+  for (const row of await t.run((ctx) =>
+    ctx.db.query("rotaOutbox").collect(),
+  )) {
+    await t.mutation(internal.rotaOutbox.markSent, { outboxId: row._id });
+    await t.mutation(internal.rotaOutbox.afterSend, {
+      outboxId: row._id,
+      delivered: true,
+    });
+  }
   await tickAt(t, s, "2027-01-17T00:00");
   await tickAt(t, s, "2027-01-17T08:00");
   await tickAt(t, s, "2027-01-17T08:15");
-  const silent = await t.run(
-    async (ctx) => (await ctx.db.get(s.participantId))?.silentDays,
+  const missed = await t.run(
+    async (ctx) => (await ctx.db.get(s.participantId))?.missCount,
   );
-  expect(silent).toBe(1);
+  expect(missed).toBe(1);
 });
 
 test("an ended khatma stays until the late window of its last day ends", async () => {
@@ -391,8 +401,8 @@ const setPaused = (t: T, s: Setup, pausedAt: number | null) =>
     await ctx.db.patch(s.khatmaId, { rota: { ...k!.rota!, pausedAt } });
   });
 
-const silentDays = (t: T, s: Setup) =>
-  t.run(async (ctx) => (await ctx.db.get(s.participantId))?.silentDays ?? 0);
+const missCount = (t: T, s: Setup) =>
+  t.run(async (ctx) => (await ctx.db.get(s.participantId))?.missCount ?? 0);
 
 test("someone who joined since midnight still gets the message if their welcome couldn't reach them", async () => {
   const t = convexTest(schema, modules);
@@ -414,10 +424,10 @@ test("a day that closes paused doesn't count, even if the pause ends within the 
   await tickAt(t, s, "2027-01-17T00:00");
   await setPaused(t, s, null);
   await tickAt(t, s, "2027-01-17T08:00");
-  expect(await silentDays(t, s)).toBe(0);
+  expect(await missCount(t, s)).toBe(0);
 });
 
-test("a day whose juz' message never went doesn't count as silent", async () => {
+test("a day whose juz' message never went doesn't count as a miss", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);
   await tickAt(t, s, "2027-01-16T00:00");
@@ -427,7 +437,7 @@ test("a day whose juz' message never went doesn't count as silent", async () => 
   await tickAt(t, s, "2027-01-17T00:00");
   await tickAt(t, s, "2027-01-17T08:00");
   expect((await days(t, s))[0]?.juzSentAt).toBeNull();
-  expect(await silentDays(t, s)).toBe(0);
+  expect(await missCount(t, s)).toBe(0);
 });
 
 test("a juz' message a pause held past the reminder's time goes without the reminder", async () => {
