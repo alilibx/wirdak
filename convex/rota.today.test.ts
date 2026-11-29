@@ -156,6 +156,7 @@ test("shows 30 unread tiles, the day and the next one after a start", async () =
   const t = convexTest(schema, modules);
   const s = await setup(t);
   await add(t, s); // takes the first free juz' of the next day
+  await joinAll(t);
   expect((await today(t, s))?.day).toBeNull();
 
   await startDay(t, s);
@@ -184,6 +185,7 @@ test("reassigning juz' 8 shows it reassigned with both names", async () => {
   const s = await setup(t);
   const holder = await add(t, s, 8);
   const reader = await add(t, s, 9);
+  await joinAll(t);
   await startDay(t, s);
   const before = await tile(t, s, 8);
   expect(before).toMatchObject({ state: "unread", readerId: holder });
@@ -206,6 +208,7 @@ test("the organizer can take a juz' themselves", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);
   const other = await add(t, s, 8);
+  await joinAll(t);
   await startDay(t, s);
   const eight = await tile(t, s, 8);
   expect(eight.state).toBe("unread");
@@ -998,4 +1001,265 @@ test("a shared juz' reassigned first to its partner covers the partner once, as 
   const covered = await queued(t, "covered");
   expect(covered.filter((r) => r.participantId === partner)).toHaveLength(1);
   expect(covered.filter((r) => r.participantId === first)).toHaveLength(1);
+});
+
+// ---------------------------------------------------------------------------
+// Readers who haven't joined
+
+test("an unread juz' whose reader hasn't joined is notJoined, naming them", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const waiting = await add(t, s, 8);
+  const joined = await add(t, s, 9);
+  await joinAll(t);
+  await t.run((ctx) => ctx.db.patch(waiting, { joinedAt: null }));
+  await startDay(t, s);
+
+  const eight = await tile(t, s, 8);
+  expect(eight.state).toBe("notJoined");
+  const phone = await t.run(async (ctx) => (await ctx.db.get(waiting))!.phone);
+  expect(eight.notJoined).toEqual([
+    { id: waiting, name: eight.readerName, phone },
+  ]);
+  const nine = await tile(t, s, 9);
+  expect(nine).toMatchObject({ state: "unread", notJoined: [] });
+  expect(nine.readerId).toBe(joined);
+
+  // Their join message turns it back to unread.
+  await join(t, waiting);
+  expect(await tile(t, s, 8)).toMatchObject({ state: "unread", notJoined: [] });
+});
+
+test("the owner's own juz' is never notJoined: they run the khatma from the app", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const reader = await add(t, s, 8);
+  await startDay(t, s);
+  const view = (await today(t, s))!;
+  const me = view.participants.find((p) => p.isMe)!;
+  const mine = view.tiles.find((x) => x.readerId === me.id)!;
+  // Neither has sent the join message.
+  const rows = await t.run(async (ctx) => [
+    await ctx.db.get(me.id),
+    await ctx.db.get(reader),
+  ]);
+  expect(rows.map((row) => row?.joinedAt ?? null)).toEqual([null, null]);
+  expect(mine).toMatchObject({ state: "unread", notJoined: [] });
+  // An ordinary reader who hasn't joined still is.
+  expect((await tile(t, s, 8)).state).toBe("notJoined");
+  // A juz' with no reader at all has nobody to wait for.
+  const empty = view.tiles.find((x) => x.readerId === null)!;
+  expect(empty).toMatchObject({ state: "unread", notJoined: [] });
+
+  // A juz' the owner takes themselves keeps its reassigned state.
+  await act(t, s, "reassign", { readId: empty.readId, participantId: me.id });
+  expect(await tile(t, s, empty.juz)).toMatchObject({
+    state: "reassigned",
+    notJoined: [],
+  });
+});
+
+test("a co-organizer's juz' is never notJoined; an ordinary reader's still is", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const co = await add(t, s, 8);
+  const ordinary = await add(t, s, 9);
+  await t.run(async (ctx) => {
+    const { phone } = (await ctx.db.get(co))!;
+    await ctx.db.insert("coOrganizers", {
+      khatmaId: s.khatmaId,
+      phone,
+      readings: false,
+      people: false,
+      settings: false,
+      addedAt: 0,
+    });
+  });
+  await startDay(t, s);
+  expect(await tile(t, s, 8)).toMatchObject({ state: "unread", notJoined: [] });
+  expect((await tile(t, s, 9)).notJoined.map((p) => p.id)).toEqual([ordinary]);
+
+  // Sharing juz' 9 with the co-organizer names only the ordinary reader.
+  const nine = await tile(t, s, 9);
+  await t.run((ctx) => ctx.db.patch(nine.readId, { partnerId: co }));
+  expect((await tile(t, s, 9)).notJoined.map((p) => p.id)).toEqual([ordinary]);
+});
+
+test("precedence: done, then notJoined, then reassigned, then unread", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const a = await add(t, s, 8);
+  const b = await add(t, s, 9);
+  const c = await add(t, s, 10);
+  await joinAll(t);
+  await t.run(async (ctx) => {
+    await ctx.db.patch(a, { joinedAt: null });
+    await ctx.db.patch(b, { joinedAt: null });
+  });
+  await startDay(t, s);
+
+  // Done outranks not joined.
+  await act(t, s, "markDone", { readId: (await tile(t, s, 8)).readId });
+  expect(await tile(t, s, 8)).toMatchObject({ state: "done", notJoined: [] });
+
+  // Given to a joined reader, a not-joined holder no longer matters.
+  const nine = await tile(t, s, 9);
+  expect(nine.state).toBe("notJoined");
+  await act(t, s, "reassign", { readId: nine.readId, participantId: c });
+  expect(await tile(t, s, 9)).toMatchObject({
+    state: "reassigned",
+    notJoined: [],
+  });
+
+  // Given to someone who hasn't joined, it is notJoined, naming the new reader.
+  const ten = await tile(t, s, 10);
+  await act(t, s, "reassign", { readId: ten.readId, participantId: b });
+  const after = await tile(t, s, 10);
+  expect(after.state).toBe("notJoined");
+  expect(after.notJoined.map((p) => p.id)).toEqual([b]);
+});
+
+test("a removed reader is not waited for", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const gone = await add(t, s, 8);
+  await joinAll(t);
+  await t.run((ctx) => ctx.db.patch(gone, { joinedAt: null }));
+  await startDay(t, s);
+  await t.run((ctx) => ctx.db.patch(gone, { removedAt: NOW }));
+  expect((await tile(t, s, 8)).state).toBe("unread");
+});
+
+test("a shared juz' is notJoined while either reader hasn't joined, until it is given away", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const first = await add(t, s, 8);
+  const third = await add(t, s, 9);
+  await joinAll(t);
+  const partner = await shareWith(t, s, 8);
+  await t.run((ctx) => ctx.db.patch(partner, { joinedAt: null }));
+  await startDay(t, s);
+
+  const eight = await tile(t, s, 8);
+  expect(eight.partnerId).toBe(partner);
+  expect(eight.state).toBe("notJoined");
+  expect(eight.notJoined.map((p) => [p.id, p.name])).toEqual([
+    [partner, "شريك"],
+  ]);
+
+  // Both waiting: the reader first.
+  await t.run((ctx) => ctx.db.patch(first, { joinedAt: null }));
+  expect((await tile(t, s, 8)).notJoined.map((p) => p.id)).toEqual([
+    first,
+    partner,
+  ]);
+
+  // Given to a joined reader, the partner is told it is read for them.
+  await act(t, s, "reassign", { readId: eight.readId, participantId: third });
+  expect(await tile(t, s, 8)).toMatchObject({
+    state: "reassigned",
+    notJoined: [],
+  });
+});
+
+/** A signed-in co-organizer of `s` who reads in it, with these switches. */
+async function coOrganizer(
+  t: T,
+  s: Setup,
+  switches: { readings: boolean; people: boolean; settings: boolean },
+) {
+  const co = await person(t, "المساعد");
+  await t.run(async (ctx) => {
+    const { phone } = (await ctx.db.get(co.personId))!;
+    await ctx.db.insert("rotaParticipants", {
+      khatmaId: s.khatmaId,
+      name: "المساعد",
+      phone,
+      personId: co.personId,
+      addedAt: 0,
+      removedAt: null,
+      joinedAt: NOW,
+    });
+    await ctx.db.insert("coOrganizers", {
+      khatmaId: s.khatmaId,
+      phone,
+      ...switches,
+      addedAt: 0,
+    });
+  });
+  return co;
+}
+
+test("a not-joined reader's phone goes only to whoever sees the People view's numbers", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const waiting = await add(t, s, 8);
+  const pooled = await add(t, s, 9);
+  await joinAll(t);
+  await t.run(async (ctx) => {
+    await ctx.db.patch(waiting, { joinedAt: null });
+    // Imported from a pool khatma: the People view never shows this number.
+    await ctx.db.patch(pooled, { joinedAt: null, phoneHidden: true });
+  });
+  await startDay(t, s);
+  const phone = await t.run(async (ctx) => (await ctx.db.get(waiting))!.phone);
+  const phonesFor = async (token: string) => {
+    const view = (await today(t, s, token))!;
+    const of = (juz: number) =>
+      view.tiles.find((x) => x.juz === juz)!.notJoined[0]!.phone;
+    return [of(8), of(9)];
+  };
+
+  // The owner sees it, as on the People view.
+  expect(await phonesFor(s.token)).toEqual([phone, null]);
+  // A co-organizer with Readings alone has no People view, so no numbers.
+  const readingsOnly = await coOrganizer(t, s, {
+    readings: true,
+    people: false,
+    settings: false,
+  });
+  expect(await phonesFor(readingsOnly.token)).toEqual([null, null]);
+  // With People too, they see what the People view shows them.
+  const withPeople = await coOrganizer(t, s, {
+    readings: true,
+    people: true,
+    settings: false,
+  });
+  expect(await phonesFor(withPeople.token)).toEqual([phone, null]);
+});
+
+test("today carries the join message's title, days and link", async () => {
+  vi.stubEnv("WHATSAPP_PUBLIC_NUMBER", "971500000000");
+  try {
+    const t = convexTest(schema, modules);
+    const s = await setup(t);
+    const view = (await today(t, s))!;
+    expect(view.join).toMatchObject({ title: "ختمة", daysKind: "weekly" });
+    expect(view.join.joinLink).toContain("https://wa.me/971500000000");
+    // A co-organizer with Readings alone can't send it, so isn't given it.
+    const readingsOnly = await coOrganizer(t, s, {
+      readings: true,
+      people: false,
+      settings: false,
+    });
+    const theirs = (await today(t, s, readingsOnly.token))!;
+    expect(theirs.join.joinLink).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+test("a tile says whether its juz' was given to someone else", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  await add(t, s, 8);
+  const other = await add(t, s, 9);
+  await joinAll(t);
+  await startDay(t, s);
+  const before = (await today(t, s))!;
+  const eight = before.tiles.find((x) => x.juz === 8)!;
+  expect(eight.givenAway).toBe(false);
+  await act(t, s, "reassign", { readId: eight.readId, participantId: other });
+  const after = (await today(t, s))!;
+  expect(after.tiles.find((x) => x.juz === 8)!.givenAway).toBe(true);
 });

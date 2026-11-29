@@ -26,6 +26,7 @@ import {
 } from "./lib/rota";
 import {
   accessOf,
+  allows,
   type Need,
   type OrganizerAccess,
   type OrganizerRole,
@@ -958,8 +959,15 @@ export const today = sessionQuery({
   handler: async (ctx, args): Promise<ops.TodayView | null> => {
     const found = await organizerRota(ctx, args.inviteCode, "readings");
     if (!found) return null;
-    const { person, khatma, rota } = found;
-    return ops.today(ctx, khatma, rota, { personId: person._id });
+    const { person, khatma, rota, role } = found;
+    // Numbers are the People view's: a co-organizer without People sees none.
+    return ops.today(
+      ctx,
+      khatma,
+      rota,
+      { personId: person._id },
+      { phones: allows(role, "people") },
+    );
   },
 });
 

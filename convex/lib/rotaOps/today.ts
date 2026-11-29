@@ -3,12 +3,22 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { scheduleRotaCheer } from "../../cheers";
 import { celebrateIfComplete, completeIfDone } from "../../rotaDays";
 import { enqueue } from "../../rotaOutbox";
+import { env } from "../../whatsapp";
 import { changeCompletedDays } from "../directory";
 import { isArchived } from "../khatma";
-import { readsFor } from "../rota";
+import { readingDaysKind, readsFor, type ReadingDaysKind } from "../rota";
+import { khatmaJoinLink } from "../rotaJoin";
+import { isOwnerRow } from "../rotaOwner";
 import { lastRotaDay, targetDay, type RotaConfig } from "../rotaPlace";
 import { localDate } from "../wakingTime";
-import { activeParticipant, isActor, type Actor } from "./people";
+import { khatmaTitle } from "../whatsappTemplates";
+import {
+  activeParticipant,
+  coOrganizerPhonesOf,
+  hiddenFromViewer,
+  isActor,
+  type Actor,
+} from "./people";
 
 export type TodayView = {
   day: {
@@ -30,13 +40,30 @@ export type TodayView = {
    */
   dayAt: number;
   timeZone: string;
+  /** What the join message says, as the People view has it, to send it again from a tile. */
+  join: {
+    /** The khatma's title, as the join message names it. */
+    title: string;
+    /** How often the khatma is read, as the share message says it. */
+    daysKind: ReadingDaysKind;
+    /** The wa.me link members tap to join; null until the khatma has a join code. */
+    joinLink: string | null;
+  };
   tiles: {
     readId: Id<"rotaReads">;
     juz: number;
-    state: "done" | "unread" | "reassigned";
+    /**
+     * `notJoined`: unread, and today's reader (or, while it wasn't given to
+     * someone else, a shared juz''s second reader) hasn't sent the join message.
+     * It outranks `reassigned`: a juz' given to someone who can't be messaged.
+     * The owner and co-organizers never count: they run the khatma from the app.
+     */
+    state: "done" | "notJoined" | "reassigned" | "unread";
     holderName: string | null;
     readerName: string | null;
     readerId: Id<"rotaParticipants"> | null;
+    /** Given today to someone other than its holder, whatever its state shows. */
+    givenAway: boolean;
     /** What the reader answered to an unread juz': «ليس بعد», or nothing yet; null once done. */
     answer: "notYet" | "none" | null;
     /** The day's second reader of a shared juz', fixed at the day's start. */
@@ -50,6 +77,8 @@ export type TodayView = {
      * organizers (and admins) only, so it is no wider than who sees the tile.
      */
     doneByName: string | null;
+    /** Who of the tile's readers hasn't joined, reader first; empty unless `notJoined`. */
+    notJoined: NotJoinedReader[];
   }[];
   participants: {
     id: Id<"rotaParticipants">;
@@ -57,6 +86,17 @@ export type TodayView = {
     isMe: boolean;
     doneToday: boolean;
   }[];
+};
+
+/** A reader who hasn't joined, with what it takes to send them the join message. */
+export type NotJoinedReader = {
+  id: Id<"rotaParticipants">;
+  name: string;
+  /**
+   * Their number, to whoever may see it in the People view; null for anyone
+   * else, and for a number hidden there (imported from a pool khatma).
+   */
+  phone: string | null;
 };
 
 /** The latest reading day: the one open now, or today's if it has closed already. */
@@ -91,12 +131,17 @@ function answerOf(
     : null;
 }
 
-/** The day's 30 reads, the next day and who has finished, for the Today screen. */
+/**
+ * The day's 30 reads, the next day and who has finished, for the Today screen.
+ * `phones` says whether the caller may see the People view's numbers (People,
+ * or an admin): only then does a not-joined reader carry theirs.
+ */
 export async function today(
   ctx: QueryCtx,
   khatma: Doc<"khatmas">,
   rota: RotaConfig,
   actor: Actor,
+  { phones }: { phones: boolean },
 ): Promise<TodayView> {
   const target = await targetDay(ctx, khatma);
   const day = await currentDay(ctx, khatma, rota.timeZone);
@@ -114,18 +159,62 @@ export async function today(
   const nameOf = (id: Id<"rotaParticipants"> | null) =>
     (id && byId.get(id)?.name) || null;
 
+  // Whoever runs the khatma reads from the app, joined or not.
+  const owner = await ctx.db.get(khatma.creatorPersonId);
+  const coOrganizerPhones = await coOrganizerPhonesOf(ctx, khatma._id);
+  const runsKhatma = (p: Doc<"rotaParticipants">) =>
+    isOwnerRow(p, khatma, owner) || coOrganizerPhones.has(p.phone);
+
+  // Today's readers of each unread juz' who haven't joined: the reader, and a
+  // shared juz''s second reader until it is given to someone else.
+  const waitingOf = (r: Doc<"rotaReads">) => {
+    if (r.doneAt !== null) return [];
+    const ids = [r.readerId];
+    if (r.partnerId != null && r.reassignedAt === null) ids.push(r.partnerId);
+    return [...new Set(ids)]
+      .map((id) => (id ? byId.get(id) : undefined))
+      .filter(
+        (p): p is Doc<"rotaParticipants"> =>
+          p !== undefined &&
+          p.removedAt === null &&
+          p.joinedAt == null &&
+          !runsKhatma(p),
+      );
+  };
+  const waiting = new Map(reads.map((r) => [r._id, waitingOf(r)]));
+  // The People view's rule: its viewers see a number unless it is hidden from them.
+  const hidden = phones
+    ? await hiddenFromViewer(
+        ctx,
+        khatma,
+        [...new Set([...waiting.values()].flat())],
+        actor,
+      )
+    : null;
+  const notJoinedOf = (p: Doc<"rotaParticipants">): NotJoinedReader => ({
+    id: p._id,
+    name: p.name,
+    phone:
+      hidden === null || p.phoneHidden === true || hidden.has(p._id)
+        ? null
+        : p.phone,
+  });
+
   const tiles = reads.map((r) => ({
     readId: r._id,
     juz: r.juz,
     state:
       r.doneAt !== null
         ? ("done" as const)
-        : r.readerId !== r.holderId
-          ? ("reassigned" as const)
-          : ("unread" as const),
+        : waiting.get(r._id)!.length > 0
+          ? ("notJoined" as const)
+          : r.readerId !== r.holderId
+            ? ("reassigned" as const)
+            : ("unread" as const),
     holderName: nameOf(r.holderId),
     readerName: nameOf(r.readerId),
     readerId: r.readerId,
+    givenAway: r.readerId !== r.holderId,
     answer: answerOf(r, r.readerId && byId.get(r.readerId)),
     partnerId: r.partnerId ?? null,
     partnerName: nameOf(r.partnerId ?? null),
@@ -135,6 +224,7 @@ export async function today(
         ? answerOf(r, byId.get(r.partnerId), r.partnerNotYetAt)
         : null,
     doneByName: nameOf(r.doneById ?? null),
+    notJoined: waiting.get(r._id)!.map(notJoinedOf),
   }));
   const participants = everyone
     .filter((p) => p.removedAt === null)
@@ -164,6 +254,14 @@ export async function today(
     setupDone: rota.setupDoneAt !== null,
     dayAt: rota.messages.dayAt,
     timeZone: rota.timeZone,
+    join: {
+      title: khatmaTitle(khatma),
+      daysKind: readingDaysKind(rota.days),
+      // Only those who may send it get it: the same who see the People view's link.
+      joinLink: phones
+        ? khatmaJoinLink(khatma, env("WHATSAPP_PUBLIC_NUMBER"))
+        : null,
+    },
     tiles,
     participants,
   };

@@ -25,6 +25,9 @@
   --danger: #8a2b1e;
   /* Dashed edge of an open juz' or reading day. */
   --dash: #8a7d62;
+  /* A juz' whose reader hasn't joined: apart from saffron (given away) and green (done). */
+  --invite: #3a78ad;
+  --invite-soft: #e1ecf5;
   /* A box that asks for attention (gold edge), and a chosen option (green edge). */
   --notice: #fbf1d9;
   --chosen: #e7f5ec;
@@ -70,6 +73,8 @@
   --green-shadow: #12352a;
   --danger: #ff9d8c;
   --dash: #7f8f87;
+  --invite: #7fb2dd;
+  --invite-soft: #172a3a;
   --notice: #2b2412;
   --chosen: #163428;
   --chosen-line: #2f6a52;
@@ -105,6 +110,8 @@
   --color-on-gold: var(--on-gold);
   --color-danger: var(--danger);
   --color-dash: var(--dash);
+  --color-invite: var(--invite);
+  --color-invite-soft: var(--invite-soft);
   --color-notice: var(--notice);
   --color-chosen: var(--chosen);
   --color-chosen-line: var(--chosen-line);

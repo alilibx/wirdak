@@ -789,6 +789,11 @@ export const ar = {
     legendDone: "تمّ",
     legendUnread: "لم يُقرأ",
     legendReassigned: "أُسند",
+    /** Today's reader (or a shared juz''s second reader) hasn't sent the join message. */
+    legendNotJoined: "لم ينضمّ",
+    /** One or both of a juz''s readers, as the not-joined tile's sheet names them. */
+    notJoinedYet: (names: string[]) => `لم ينضمّ بعد: ${names.join(" و")}`,
+    sendJoinTo: (name: string) => `أرسل رسالة الانضمام إلى ${name}`,
     tileLabel: (juz: number, state: string) =>
       `الجزء ${toWesternDigits(juz)}، ${state}`,
     unreadTitle: (juz: number) => `الجزء ${toWesternDigits(juz)} لم يُقرأ بعد`,

@@ -737,6 +737,27 @@ test("a day runs from the admin's screens: today, a reassign, a mark", async () 
   expect(notes.slice(-3)).toEqual(["reassign", "markDone", "markNotDone"]);
 });
 
+test("an admin sees a not-joined reader's number on their tile", async () => {
+  const t = convexTest(schema, modules);
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "rotaStartNextDay",
+      value: false,
+      updatedAt: NOW,
+    }),
+  );
+  const { khatmaId, readerId } = await running(t, { firstDate: "2027-01-15" });
+  await t.mutation(internal.rotaDays.tick, { khatmaId });
+
+  const today = await t.query(api.adminRota.today, { adminToken, khatmaId });
+  const eight = today?.tiles.find((x) => x.juz === 8);
+  expect(eight).toMatchObject({
+    state: "notJoined",
+    notJoined: [{ id: readerId, name: "قارئ", phone: "+971500009001" }],
+  });
+  expect(today?.join.joinLink).toContain("https://wa.me/971500000000");
+});
+
 test("the join link is drawn once, and recorded once", async () => {
   const t = convexTest(schema, modules);
   const { khatmaId } = await running(t);

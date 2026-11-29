@@ -479,7 +479,9 @@ export const today = adminQuery({
   args: { khatmaId: v.id("khatmas") },
   handler: async (ctx, args): Promise<ops.TodayView | null> => {
     const found = await rotaKhatma(ctx, args.khatmaId);
-    return found && ops.today(ctx, found.khatma, found.rota, ADMIN);
+    return (
+      found && ops.today(ctx, found.khatma, found.rota, ADMIN, { phones: true })
+    );
   },
 });
 
