@@ -77,7 +77,6 @@ const labels: Record<SettingKey, string> = {
   markDoneForOthersOn: "تسجيل المنظّم جزءاً مقروءاً لغيره",
   markDoneNameOn: "اختيار اسم القارئ عند التسجيل",
   organizerLateMarkOn: "تسجيل المنظّم بعد منتصف الليل",
-  namedCountsAsReplyOn: "تسمية القارئ تُحسب رداً منه",
   coOrganizersOn: "المنظّمون المساعدون مفعّلون",
   maxCoOrganizers: "أقصى عدد منظّمين مساعدين في الختمة",
   coOrganizerDefaultReadings: "صلاحية القراءات للمنظّم المساعد الجديد",

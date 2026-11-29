@@ -549,7 +549,12 @@ test("the organizer marking their own juz' done counts as their reply, which tur
   await startDay(t, s);
   const me = (await today(t, s))!.participants.find((p) => p.isMe)!;
   await t.run((ctx) =>
-    ctx.db.patch(me.id, { missCount: 5, lastReplyAt: 1, silencedAt: 1 }),
+    ctx.db.patch(me.id, {
+      missCount: 5,
+      lastReplyAt: 1,
+      silencedAt: 1,
+      missWarnedAt: 1,
+    }),
   );
   await t.run((ctx) => ctx.db.patch(other, { missCount: 3, lastReplyAt: 1 }));
 
@@ -576,6 +581,23 @@ test("the organizer marking their own juz' done counts as their reply, which tur
   expect(await t.run((ctx) => ctx.db.get(other))).toMatchObject({
     lastReplyAt: 1,
     missCount: 3,
+  });
+});
+
+test("the organizer marking their own juz' ends a stop under the old no-reply rule", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  await startDay(t, s);
+  const me = (await today(t, s))!.participants.find((p) => p.isMe)!;
+  // Stopped by the old rule: no warning behind it.
+  await t.run((ctx) =>
+    ctx.db.patch(me.id, { silencedAt: 1, silentDays: 7, lastReplyAt: 1 }),
+  );
+  const mine = (await today(t, s))!.tiles.find((x) => x.readerId === me.id)!;
+  await act(t, s, "markDone", { readId: mine.readId });
+  expect(await t.run((ctx) => ctx.db.get(me.id))).toMatchObject({
+    silencedAt: null,
+    silentDays: 0,
   });
 });
 

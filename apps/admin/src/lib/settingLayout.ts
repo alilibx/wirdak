@@ -187,7 +187,6 @@ export const SETTING_LAYOUT: Record<
       section: "sharedReading",
       keys: [
         "organizerLateMarkOn",
-        "namedCountsAsReplyOn",
         "rotaSharedSlotsOn",
         "rotaHalfCountsAsSlot",
       ],

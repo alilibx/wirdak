@@ -115,7 +115,6 @@ test("defaults match the spec", () => {
     markDoneForOthersOn: true,
     markDoneNameOn: true,
     organizerLateMarkOn: true,
-    namedCountsAsReplyOn: true,
     coOrganizersOn: true,
     maxCoOrganizers: 5,
     coOrganizerDefaultReadings: true,

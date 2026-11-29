@@ -222,7 +222,6 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
   markDoneForOthersOn: { kind: "bool", group: "switches" },
   markDoneNameOn: { kind: "bool", group: "switches" },
   organizerLateMarkOn: { kind: "bool", group: "rota" },
-  namedCountsAsReplyOn: { kind: "bool", group: "rota" },
   coOrganizersOn: { kind: "bool", group: "switches" },
   maxCoOrganizers: { kind: "int", min: 1, max: 20, group: "limits" },
   coOrganizerDefaultReadings: { kind: "bool", group: "switches" },

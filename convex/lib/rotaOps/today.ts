@@ -374,7 +374,13 @@ export async function markDone(
   for (const id of new Set(mine)) {
     const own = id ? await ctx.db.get(id) : null;
     if (own && isActor(own, actor)) {
-      await ctx.db.patch(own._id, { lastReplyAt: now });
+      // A stop under the old no-reply rule (no warning behind it) still ends
+      // with a reply, and this mark is one.
+      const oldRuleStop = own.silencedAt != null && own.missWarnedAt == null;
+      await ctx.db.patch(own._id, {
+        lastReplyAt: now,
+        ...(oldRuleStop ? { silencedAt: null, silentDays: 0 } : {}),
+      });
       // Their mark answers a juz' they share, so a later «تم» isn't drawn back
       // to this day for its thanks. The other reader is still owed theirs.
       const thanked = found.read.thankedIds ?? [];

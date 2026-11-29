@@ -114,8 +114,6 @@ export const SETTING_DEFAULTS = {
   markDoneNameOn: true,
   /** organizers can mark done during the late window after midnight */
   organizerLateMarkOn: true,
-  /** naming a rota reader counts as their reply for the silence rule */
-  namedCountsAsReplyOn: true,
   /** owners can name co-organizers */
   coOrganizersOn: true,
   /** co-organizers per khatma */
