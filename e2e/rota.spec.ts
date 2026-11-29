@@ -95,10 +95,13 @@ test("rota: create, place people, run a day", async ({ page }) => {
 
   // --- Pause ---------------------------------------------------------------------------------
   await page.getByRole("link", { name: t.khatmaSettings.link }).click();
-  const pause = page.getByRole("switch", { name: t.rota.pauseNow });
-  await expect(pause).toHaveAttribute("aria-checked", "false");
-  await pause.click();
-  await expect(pause).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText(t.rota.running)).toBeVisible();
+  await page.getByRole("button", { name: t.rota.pauseButton }).click();
+  await page.getByRole("button", { name: t.rota.pauseConfirm }).click();
+  await expect(page.getByText(t.rota.paused, { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: t.rota.resumeButton }),
+  ).toBeVisible();
   await page.goBack();
   await expect(page.getByText(t.rota.pausedBanner)).toBeVisible();
 });

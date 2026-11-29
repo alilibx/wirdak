@@ -97,9 +97,11 @@ test("rota, new layout: people first, the day as a card, settings as a tab", asy
 
   // --- Settings as a tab: pausing shows the banner above the tabs ---------------------------
   await page.getByRole("tab", { name: t.rota.tabs.settings }).click();
-  const pause = page.getByRole("switch", { name: t.rota.pauseNow });
-  await pause.click();
-  await expect(pause).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: t.rota.pauseButton }).click();
+  await page.getByRole("button", { name: t.rota.pauseConfirm }).click();
+  await expect(
+    page.getByRole("button", { name: t.rota.resumeButton }),
+  ).toBeVisible();
   await expect(page.getByText(t.rota.pausedBanner)).toBeVisible();
 
   // The old settings address opens the tab.
