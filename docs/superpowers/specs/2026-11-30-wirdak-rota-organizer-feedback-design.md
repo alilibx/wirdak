@@ -9,7 +9,7 @@ Four notes from an organizer of a rotating khatma, clarified with Ali on 2026-11
 | 3. A pause control that reads right | ADA-385 | `feat/ada-385-pause-control` |
 | 4. Stop messages after N unread ajza' in a row | ADA-388 | `feat/ada-388-missed-ajza-stop` |
 
-Submitting the new WhatsApp templates to Meta is Ali's task (ADA-389).
+The new WhatsApp templates were submitted on 2026-11-30 and approved as MARKETING; appealing the category is Ali's task (ADA-389).
 
 ## 1. Not-joined ajza' on the day grid (ADA-387)
 
@@ -32,10 +32,10 @@ Submitting the new WhatsApp templates to Meta is Ali's task (ADA-389).
 
 **What.**
 
-- The free-form juz' text names the day: «السلام عليكم، جزؤكم اليوم، الأحد 29 نوفمبر، هو 4. انقروا «أتممت» بعد القراءة.» The plural form follows the same pattern. The no-greeting form after the welcome too.
+- The free-form juz' text names the day: «السلام عليكم، جزؤكم ليوم الأحد 29 نوفمبر هو 4. انقروا «أتممت» بعد القراءة.» It says «ليوم», not «اليوم», because a late-window day's message can go out after midnight. The plural form follows the same pattern. The no-greeting form after the welcome too.
 - The date is the reading day's calendar date (`rotaDays.date`), formatted on the server: weekday, day in Western digits, and the Gregorian month name as the web app's `formatIsoDate` writes it (`Intl` `ar`, which gives «نوفمبر»). If the Convex runtime's `Intl` doesn't give that reliably, use fixed arrays like `weekdayText` does.
-- New templates `wirdak_rota_juz_dated` (one juz') and `wirdak_rota_juz_dated_many` (two or more). Body: the free-form text with `{{1}}` = the date and `{{2}}` = the juz' numbers, with real words after the last placeholder. They're added to `docs/whatsapp-rota-templates.md` as pending.
-- Until Meta approves them, the template send stays on `wirdak_rota_juz_v2`. An admin setting `rotaDatedJuzTemplateOn` (default off) switches the template send to the dated templates once Ali reports approval, so no deploy is needed.
+- A new template, `wirdak_rota_juz_dated`, in `wirdak_rota_juz_v2`'s status-update wording, because Meta moved the greeting wording (`wirdak_rota_juz_v3`) to MARKETING: «تحديث على قراءتك ليوم {{1}}: المسجَّل لك {{2}} من هذه الختمة.», `{{1}}` = the date and `{{2}}` = the juz' phrase, so one template covers any count. Meta approved it as MARKETING too (2026-11-30), so it isn't sent until a category appeal succeeds (ADA-389).
+- The template send stays on `wirdak_rota_juz_v2`. An admin setting `rotaDatedJuzTemplateOn` (default off) switches it to the dated template once it's UTILITY, with no deploy. If a dated send is refused, `_v2` goes instead.
 
 ## 3. Pause control (ADA-385)
 
