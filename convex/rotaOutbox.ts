@@ -445,14 +445,14 @@ function compose(
     case "juz":
     case "reminder":
     case "assigned": {
-      if (row.dayId === null || row.number === null || day.date === null) {
-        return null;
-      }
+      if (row.dayId === null || row.number === null) return null;
+      // Only the juz' message names the day, so only it needs the date.
+      if (row.kind === "juz" && day.date === null) return null;
       const payloads = donePayloads(row, staging);
       const partners = partnerMap(row.partners);
       if (!inWindow) {
         if (row.kind === "juz") {
-          return day.datedJuz
+          return day.datedJuz && day.date !== null
             ? datedJuzTemplate(khatma, row.juz, day.date, payloads, partners)
             : juzTemplate(khatma, row.juz, number, payloads, partners);
         }
@@ -463,7 +463,7 @@ function compose(
       }
       const text =
         row.kind === "juz"
-          ? juzText(row.juz, day.date, true, partners)
+          ? juzText(row.juz, day.date ?? "", true, partners)
           : row.kind === "reminder"
             ? reminderText(row.juz, partners)
             : assignedText(row.juz, number, partners);
@@ -525,7 +525,12 @@ export const plan = internalQuery({
     ctx,
     args,
   ): Promise<
-    | { phone: string; message: TemplateMessage | FreeForm }
+    | {
+        phone: string;
+        message: TemplateMessage | FreeForm;
+        /** The undated juz' template, sent when the dated one is refused. */
+        fallback?: TemplateMessage;
+      }
     | { retryAt: number }
     | null
   > => {
@@ -589,14 +594,24 @@ export const plan = internalQuery({
       row.kind === "juz" &&
       !inWindow &&
       (await getSetting(ctx, "rotaDatedJuzTemplateOn"));
-    const message = compose(
-      waiting === null ? row : { ...row, juz: waiting },
-      { name: khatma.name, createdAt: khatma.createdAt },
-      inWindow,
-      isStaging(),
-      { date, datedJuz },
-    );
-    return message === null ? null : { phone: participant.phone, message };
+    const sent = waiting === null ? row : { ...row, juz: waiting };
+    const khatmaName = { name: khatma.name, createdAt: khatma.createdAt };
+    const message = compose(sent, khatmaName, inWindow, isStaging(), {
+      date,
+      datedJuz,
+    });
+    if (message === null) return null;
+    // Turned on before Meta approved the dated pair, a refused send would lose
+    // the day's message: the undated template goes instead.
+    const fallback = datedJuz
+      ? compose(sent, khatmaName, inWindow, isStaging(), {
+          date,
+          datedJuz: false,
+        })
+      : null;
+    return fallback !== null && "name" in fallback
+      ? { phone: participant.phone, message, fallback }
+      : { phone: participant.phone, message };
   },
 });
 
@@ -653,9 +668,10 @@ export const deliver = internalAction({
       return;
     }
     if (!(await ctx.runMutation(internal.rotaOutbox.markSent, args))) return;
-    const { phone, message } = plan;
+    const { phone, message, fallback } = plan;
     if ("name" in message) {
-      await sendWhatsAppTemplate(phone, message);
+      const sent = await sendWhatsAppTemplate(phone, message);
+      if (!sent && fallback) await sendWhatsAppTemplate(phone, fallback);
     } else if (message.buttons) {
       await sendWhatsAppButtons(phone, message.text, message.buttons);
     } else {

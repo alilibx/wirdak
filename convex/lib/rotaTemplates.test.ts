@@ -1,3 +1,4 @@
+import { toWesternDigits } from "./digits";
 import { expect, test } from "vitest";
 import { DUAS } from "./duas";
 import {
@@ -137,13 +138,13 @@ test("the juz', reminder and assigned messages name each juz' partner", () => {
     "7",
   ]);
   expect(juzText(one, DATE, true, new Map([[26, "سارة"]]))).toBe(
-    "السلام عليكم، جزؤكم اليوم، الأحد 29 نوفمبر، هو 26 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
+    "السلام عليكم، جزؤكم ليوم الأحد 29 نوفمبر هو 26 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
   );
   expect(juzText(two, DATE, false, partners)).toBe(
-    "أجزاؤكم اليوم، الأحد 29 نوفمبر، هي 5 (مشترك مع سارة) و6. انقروا «أتممت» بعد القراءة.",
+    "أجزاؤكم ليوم الأحد 29 نوفمبر هي 5 (مشترك مع سارة) و6. انقروا «أتممت» بعد القراءة.",
   );
   expect(juzText(three, DATE, true, new Map([[6, "سارة"]]))).toBe(
-    "السلام عليكم، أجزاؤكم اليوم، الأحد 29 نوفمبر، هي 3، 5 و6 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
+    "السلام عليكم، أجزاؤكم ليوم الأحد 29 نوفمبر هي 3، 5 و6 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
   );
   expect(datedJuzTemplate(khatma, two, DATE, payloads, partners).body).toEqual([
     "الأحد 29 نوفمبر",
@@ -193,16 +194,16 @@ test("welcome text names the day and time of the next message, if any", () => {
 
 test("the free texts use Western digits", () => {
   expect(juzText(one, DATE)).toBe(
-    "السلام عليكم، جزؤكم اليوم، الأحد 29 نوفمبر، هو 26. انقروا «أتممت» بعد القراءة.",
+    "السلام عليكم، جزؤكم ليوم الأحد 29 نوفمبر هو 26. انقروا «أتممت» بعد القراءة.",
   );
   expect(juzText(two, DATE)).toBe(
-    "السلام عليكم، أجزاؤكم اليوم، الأحد 29 نوفمبر، هي 5 و6. انقروا «أتممت» بعد القراءة.",
+    "السلام عليكم، أجزاؤكم ليوم الأحد 29 نوفمبر هي 5 و6. انقروا «أتممت» بعد القراءة.",
   );
   expect(juzText(three, DATE)).toBe(
-    "السلام عليكم، أجزاؤكم اليوم، الأحد 29 نوفمبر، هي 3، 5 و6. انقروا «أتممت» بعد القراءة.",
+    "السلام عليكم، أجزاؤكم ليوم الأحد 29 نوفمبر هي 3، 5 و6. انقروا «أتممت» بعد القراءة.",
   );
   expect(juzText(one, DATE, false)).toBe(
-    "جزؤكم اليوم، الأحد 29 نوفمبر، هو 26. انقروا «أتممت» بعد القراءة.",
+    "جزؤكم ليوم الأحد 29 نوفمبر هو 26. انقروا «أتممت» بعد القراءة.",
   );
   expect(reminderText(two)).toBe(
     "تذكير بقراءتك اليوم: لم تُسجَّل بعد قراءة الجزأين 5 و6 في هذه الختمة.",
@@ -275,9 +276,10 @@ test("dayDateText writes the date as the web app's Intl ar does, every month", (
   for (let month = 1; month <= 12; month++) {
     for (const day of [1, 9, 28]) {
       const date = `2026-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-      const expected = intl
-        .format(Date.UTC(2026, month - 1, day))
-        .replace(/\u060C\s*/, " ");
+      // As the web app's formatIsoDate: Western digits, whatever the engine gives.
+      const expected = toWesternDigits(
+        intl.format(Date.UTC(2026, month - 1, day)).replace(/\u060C\s*/, " "),
+      );
       expect(dayDateText(date), date).toBe(expected);
     }
   }

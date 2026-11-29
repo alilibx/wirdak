@@ -257,8 +257,8 @@ export function juzText(
   const day = dayDateText(date);
   const today =
     juz.length === 1
-      ? `جزؤكم اليوم، ${day}، هو ${juzList(juz, partners)}`
-      : `أجزاؤكم اليوم، ${day}، هي ${juzList(juz, partners)}`;
+      ? `جزؤكم ليوم ${day} هو ${juzList(juz, partners)}`
+      : `أجزاؤكم ليوم ${day} هي ${juzList(juz, partners)}`;
   const text = `${today}. انقروا «${ROTA_BUTTONS.done}» بعد القراءة.`;
   return greet ? `السلام عليكم، ${text}` : text;
 }

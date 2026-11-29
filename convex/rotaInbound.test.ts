@@ -240,7 +240,7 @@ test("a join text from a listed phone joins and replies with today's juz' button
     {
       to: phoneOf(0),
       body:
-        "*ختمة*\nأهلاً قارئ 1، انضممت إلى ختمة.\nجزؤكم اليوم، السبت 16 يناير، هو 1. انقروا «أتممت» بعد القراءة." +
+        "*ختمة*\nأهلاً قارئ 1، انضممت إلى ختمة.\nجزؤكم ليوم السبت 16 يناير هو 1. انقروا «أتممت» بعد القراءة." +
         `\n[أتممت] ${tap("done", day._id, pid)}` +
         `\n[ليس بعد] ${tap("notYet", day._id, pid)}`,
     },
@@ -285,7 +285,7 @@ test("someone added after the day started takes today's free juz' when they join
     {
       to: LATE,
       body:
-        "*ختمة*\nأهلاً جديد، انضممت إلى ختمة.\nجزؤكم اليوم، السبت 16 يناير، هو 5. انقروا «أتممت» بعد القراءة." +
+        "*ختمة*\nأهلاً جديد، انضممت إلى ختمة.\nجزؤكم ليوم السبت 16 يناير هو 5. انقروا «أتممت» بعد القراءة." +
         `\n[أتممت] ${tap("done", day._id, pid)}` +
         `\n[ليس بعد] ${tap("notYet", day._id, pid)}`,
     },

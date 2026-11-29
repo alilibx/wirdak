@@ -14,8 +14,8 @@ The templates for messages Wirdak starts to a rota member or organizer, submitte
 - `wirdak_rota_juz`, `wirdak_rota_assigned` and `wirdak_rota_covered` were moved to MARKETING on review, so their `_v2` templates replace them. Never send the originals.
 - Sample values are the examples Meta asks for.
 - Numbers are Western digits (`5`, `30`), never Eastern Arabic (`٥`, `٣٠`). The approved `wirdak_rota_summary` still has `٣٠` in its fixed text, so it reads «24 من ٣٠» until `wirdak_rota_summary_v2` (the same body with `30`) is approved and the code moves to it.
-- `wirdak_rota_juz_v3` (one juz') and `wirdak_rota_juz_many` (two or more) replace `wirdak_rota_juz_v2` once approved. Their parameter is the juz' numbers only (`4`, `4 و5`), and the khatma number is gone. Until then, `_v2` keeps sending.
-- `wirdak_rota_juz_dated` (one juz') and `wirdak_rota_juz_dated_many` (two or more) add the reading day's date to that wording: `{{1}}` is the weekday, day and month as the web app writes them (`الأحد 29 نوفمبر`), `{{2}}` the juz' numbers. Inside the 24-hour window the free-form text already names the date. Outside it, `_v2` keeps sending until the admin setting `rotaDatedJuzTemplateOn` (الختمة بالتناوب → قوالب واتساب, off by default) is turned on, which moves the template send to the dated pair without a deploy. Turn it on only after Meta approves both.
+- `wirdak_rota_juz_v3` (one juz') and `wirdak_rota_juz_many` (two or more) are superseded and never sent: the code has no path to them, whether or not Meta approves them.
+- `wirdak_rota_juz_dated` (one juz') and `wirdak_rota_juz_dated_many` (two or more) replace `wirdak_rota_juz_v2`. They are the v3 wording with the reading day's date, and say «ليوم» rather than «اليوم» because a late-window day's message can go out after midnight: `{{1}}` is the weekday, day and month as the web app writes them (`الأحد 29 نوفمبر`), `{{2}}` the juz' numbers. Inside the 24-hour window the free-form text already names the date. Outside it, `_v2` keeps sending until the admin setting `rotaDatedJuzTemplateOn` (الختمة بالتناوب → قوالب واتساب, off by default) is turned on, which moves the template send to the dated pair without a deploy. Turn it on only after Meta approves both. If a dated send is refused anyway, `_v2` goes instead, so the day's message isn't lost.
 
 ## Messages to members
 
@@ -26,8 +26,8 @@ All have header `{{1}}` and quick-reply buttons only.
 | `wirdak_rota_juz_v2` | `تحديث على قراءتك اليوم في الختمة {{1}}: المسجَّل لك {{2}} من هذه الختمة.` | `3`, `الجزآن 5 و6` | «أتممت», «ليس بعد» |
 | `wirdak_rota_juz_v3` (pending, 2026-11-09) | `السلام عليكم، جزؤكم اليوم هو {{1}}. انقروا «أتممت» بعد القراءة.` | `4` | «أتممت», «ليس بعد» |
 | `wirdak_rota_juz_many` (pending, 2026-11-09) | `السلام عليكم، أجزاؤكم اليوم هي {{1}}. انقروا «أتممت» بعد القراءة.` | `4 و5` | «أتممت», «ليس بعد» |
-| `wirdak_rota_juz_dated` (pending) | `السلام عليكم، جزؤكم اليوم، {{1}}، هو {{2}}. انقروا «أتممت» بعد القراءة.` | `الأحد 29 نوفمبر`, `4` | «أتممت», «ليس بعد» |
-| `wirdak_rota_juz_dated_many` (pending) | `السلام عليكم، أجزاؤكم اليوم، {{1}}، هي {{2}}. انقروا «أتممت» بعد القراءة.` | `الأحد 29 نوفمبر`, `4 و5` | «أتممت», «ليس بعد» |
+| `wirdak_rota_juz_dated` (pending) | `السلام عليكم، جزؤكم ليوم {{1}} هو {{2}}. انقروا «أتممت» بعد القراءة.` | `الأحد 29 نوفمبر`, `4` | «أتممت», «ليس بعد» |
+| `wirdak_rota_juz_dated_many` (pending) | `السلام عليكم، أجزاؤكم ليوم {{1}} هي {{2}}. انقروا «أتممت» بعد القراءة.` | `الأحد 29 نوفمبر`, `4 و5` | «أتممت», «ليس بعد» |
 | `wirdak_rota_reminder` | `تذكير بقراءتك اليوم: لم تُسجَّل بعد قراءة {{1}} في هذه الختمة.` | `الجزأين 5 و6` | «أتممت», «ليس بعد» |
 | `wirdak_rota_assigned_v2` | `تحديث على قراءتك: سُجِّلت لك قراءة {{1}} في الختمة {{2}} لهذا اليوم.` | `الأجزاء 3، 5 و6`, `7` | «أتممت», «ليس بعد» |
 | `wirdak_rota_covered_v2` | `تحديث على قراءتك: سُجِّلت اليوم قراءة {{1}} باسم قارئ آخر في هذه الختمة.` | `الجزء 26` | none |
@@ -36,7 +36,7 @@ All have header `{{1}}` and quick-reply buttons only.
 
 The juz' text is `الجزء 26` for one juz', `الجزآن 5 و6` for two and `الأجزاء 3، 5 و6` for three or more. It is the subject of `wirdak_rota_juz_v2` only. Everywhere else it follows the noun «قراءة» (the singular feminine subject, so the verb never has to agree with a plural), so it is genitive: the same except `الجزأين 5 و6` for two. This applies to `wirdak_rota_unread` too.
 
-For a juz' two readers share, the juz' phrase may carry a partner note right after its number, such as «الجزء 26 (مشترك مع فلان)»; it is still one parameter, so no template changes. The free-form juz' text inside the window carries it the same way («جزؤكم اليوم، الأحد 29 نوفمبر، هو 26 (مشترك مع فلان)»), and so does the numbers-only parameter of `wirdak_rota_juz_dated` and `wirdak_rota_juz_dated_many`, and would that of `wirdak_rota_juz_v3` and `wirdak_rota_juz_many` (`juzList` with partners).
+For a juz' two readers share, the juz' phrase may carry a partner note right after its number, such as «الجزء 26 (مشترك مع فلان)»; it is still one parameter, so no template changes. The free-form juz' text inside the window carries it the same way («جزؤكم ليوم الأحد 29 نوفمبر هو 26 (مشترك مع فلان)»), and so does the numbers-only parameter of `wirdak_rota_juz_dated` and `wirdak_rota_juz_dated_many`, and would that of `wirdak_rota_juz_v3` and `wirdak_rota_juz_many` (`juzList` with partners).
 
 ## Messages to the organizer
 
