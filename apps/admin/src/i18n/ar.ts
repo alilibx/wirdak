@@ -91,6 +91,7 @@ const labels: Record<SettingKey, string> = {
   rotaHalfCountsAsSlot: "الجزء المشترك يُحسب في حدّ القارئ",
   rotaNewLayoutOn: "الشكل الجديد لصفحة الختمة بالتناوب للجميع",
   rotaLeftoverBoxOn: "مربع الأجزاء التي بلا قارئ في قائمة المشاركين",
+  rotaDatedJuzTemplateOn: "قالب رسالة الجزء يذكر اليوم والتاريخ",
 };
 
 const groups: Record<SettingGroup, string> = {

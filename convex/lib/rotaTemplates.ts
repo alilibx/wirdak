@@ -25,6 +25,9 @@ export const ROTA_BUTTONS = {
 } as const;
 
 export const ROTA_JUZ = "wirdak_rota_juz_v2";
+/** The juz' message naming its day, for one juz' and for two or more; pending at Meta (`rotaDatedJuzTemplateOn`). */
+export const ROTA_JUZ_DATED = "wirdak_rota_juz_dated";
+export const ROTA_JUZ_DATED_MANY = "wirdak_rota_juz_dated_many";
 export const ROTA_REMINDER = "wirdak_rota_reminder";
 export const ROTA_ASSIGNED = "wirdak_rota_assigned_v2";
 export const ROTA_COVERED = "wirdak_rota_covered_v2";
@@ -47,6 +50,26 @@ export function juzTemplate(
     name: ROTA_JUZ,
     header: khatmaTitle(khatma),
     body: [toWesternDigits(number), juzPhrase(juz, partners)],
+    quickReplies: [payloads.done, payloads.notYet],
+  };
+}
+
+/**
+ * The juz' message with its day's date (`YYYY-MM-DD`): the free-form text as a
+ * template, `{{1}}` the date and `{{2}}` the juz' numbers. Sent only once Meta
+ * approves it and an admin turns `rotaDatedJuzTemplateOn` on.
+ */
+export function datedJuzTemplate(
+  khatma: Khatma,
+  juz: number[],
+  date: string,
+  payloads: DonePayloads,
+  partners?: JuzPartners,
+): TemplateMessage {
+  return {
+    name: juz.length === 1 ? ROTA_JUZ_DATED : ROTA_JUZ_DATED_MANY,
+    header: khatmaTitle(khatma),
+    body: [dayDateText(date), juzList(juz, partners)],
     quickReplies: [payloads.done, payloads.notYet],
   };
 }
@@ -155,9 +178,34 @@ const WEEKDAYS = [
   "السبت",
 ];
 
+/**
+ * The Gregorian months as the web app's `Intl` `ar` writes them. Fixed here
+ * because the Convex runtime's ICU data isn't guaranteed.
+ */
+const MONTHS = [
+  "يناير",
+  "فبراير",
+  "مارس",
+  "أبريل",
+  "مايو",
+  "يونيو",
+  "يوليو",
+  "أغسطس",
+  "سبتمبر",
+  "أكتوبر",
+  "نوفمبر",
+  "ديسمبر",
+];
+
 /** The weekday of a `YYYY-MM-DD` date: «الأحد». */
 export function weekdayText(date: string): string {
   return WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()] ?? "";
+}
+
+/** A `YYYY-MM-DD` date as its weekday, day and month, as the web app writes it: «الأحد 29 نوفمبر». */
+export function dayDateText(date: string): string {
+  const [, month = 1, day = 1] = date.split("-").map(Number);
+  return `${weekdayText(date)} ${toWesternDigits(day)} ${MONTHS[month - 1] ?? ""}`;
 }
 
 /** Minutes after local midnight as a 12-hour time with its part of the day: «4 عصراً», «8:30 صباحاً». */
@@ -196,18 +244,21 @@ export const NEW_MEMBER_NAME = "مشارك جديد";
 
 /**
  * The juz' message as free-form text; the done and not-yet buttons go with it.
- * `greet` is false after the welcome, which already says hello. A juz' in
- * `partners` names who shares it, right after its number.
+ * `date` is the reading day's (`YYYY-MM-DD`), which the text names. `greet` is
+ * false after the welcome, which already says hello. A juz' in `partners`
+ * names who shares it, right after its number.
  */
 export function juzText(
   juz: number[],
+  date: string,
   greet = true,
   partners?: JuzPartners,
 ): string {
+  const day = dayDateText(date);
   const today =
     juz.length === 1
-      ? `جزؤكم اليوم هو ${juzList(juz, partners)}`
-      : `أجزاؤكم اليوم هي ${juzList(juz, partners)}`;
+      ? `جزؤكم اليوم، ${day}، هو ${juzList(juz, partners)}`
+      : `أجزاؤكم اليوم، ${day}، هي ${juzList(juz, partners)}`;
   const text = `${today}. انقروا «${ROTA_BUTTONS.done}» بعد القراءة.`;
   return greet ? `السلام عليكم، ${text}` : text;
 }

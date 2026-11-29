@@ -9,6 +9,8 @@ import {
   completeTemplate,
   coveredTemplate,
   cycleTemplate,
+  datedJuzTemplate,
+  dayDateText,
   duaText,
   helpText,
   juzTemplate,
@@ -34,6 +36,8 @@ const payloads = { done: "r1|p|done|d|x", notYet: "r1|p|notYet|d|x" };
 const one = [26];
 const two = [5, 6];
 const three = [3, 5, 6];
+/** A Sunday. */
+const DATE = "2026-11-29";
 
 test("the juz' template: title header, khatma number and juz' (nominative), two reply payloads in order", () => {
   const body = (juz: number[]) => juzTemplate(khatma, juz, 12, payloads).body;
@@ -45,6 +49,25 @@ test("the juz' template: title header, khatma number and juz' (nominative), two 
   });
   expect(body(one)).toEqual(["12", "الجزء 26"]);
   expect(body(three)).toEqual(["12", "الأجزاء 3، 5 و6"]);
+});
+
+test("the dated juz' templates: the date, then the juz' numbers only; one name for one juz', another for more", () => {
+  expect(datedJuzTemplate(khatma, one, DATE, payloads)).toEqual({
+    name: "wirdak_rota_juz_dated",
+    header: "ختمة العائلة",
+    body: ["الأحد 29 نوفمبر", "26"],
+    quickReplies: [payloads.done, payloads.notYet],
+  });
+  expect(datedJuzTemplate(khatma, two, DATE, payloads)).toEqual({
+    name: "wirdak_rota_juz_dated_many",
+    header: "ختمة العائلة",
+    body: ["الأحد 29 نوفمبر", "5 و6"],
+    quickReplies: [payloads.done, payloads.notYet],
+  });
+  expect(datedJuzTemplate(khatma, three, "2027-01-01", payloads).body).toEqual([
+    "الجمعة 1 يناير",
+    "3، 5 و6",
+  ]);
 });
 
 test("the reminder template: the juz' phrase is genitive, after «قراءة»", () => {
@@ -113,15 +136,19 @@ test("the juz', reminder and assigned messages name each juz' partner", () => {
     "الجزأين 5 (مشترك مع سارة) و6",
     "7",
   ]);
-  expect(juzText(one, true, new Map([[26, "سارة"]]))).toBe(
-    "السلام عليكم، جزؤكم اليوم هو 26 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
+  expect(juzText(one, DATE, true, new Map([[26, "سارة"]]))).toBe(
+    "السلام عليكم، جزؤكم اليوم، الأحد 29 نوفمبر، هو 26 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
   );
-  expect(juzText(two, false, partners)).toBe(
-    "أجزاؤكم اليوم هي 5 (مشترك مع سارة) و6. انقروا «أتممت» بعد القراءة.",
+  expect(juzText(two, DATE, false, partners)).toBe(
+    "أجزاؤكم اليوم، الأحد 29 نوفمبر، هي 5 (مشترك مع سارة) و6. انقروا «أتممت» بعد القراءة.",
   );
-  expect(juzText(three, true, new Map([[6, "سارة"]]))).toBe(
-    "السلام عليكم، أجزاؤكم اليوم هي 3، 5 و6 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
+  expect(juzText(three, DATE, true, new Map([[6, "سارة"]]))).toBe(
+    "السلام عليكم، أجزاؤكم اليوم، الأحد 29 نوفمبر، هي 3، 5 و6 (مشترك مع سارة). انقروا «أتممت» بعد القراءة.",
   );
+  expect(datedJuzTemplate(khatma, two, DATE, payloads, partners).body).toEqual([
+    "الأحد 29 نوفمبر",
+    "5 (مشترك مع سارة) و6",
+  ]);
   expect(reminderText(one, new Map([[26, "سارة"]]))).toBe(
     "تذكير بقراءتك اليوم: لم تُسجَّل بعد قراءة الجزء 26 (مشترك مع سارة) في هذه الختمة.",
   );
@@ -165,17 +192,17 @@ test("welcome text names the day and time of the next message, if any", () => {
 });
 
 test("the free texts use Western digits", () => {
-  expect(juzText(one)).toBe(
-    "السلام عليكم، جزؤكم اليوم هو 26. انقروا «أتممت» بعد القراءة.",
+  expect(juzText(one, DATE)).toBe(
+    "السلام عليكم، جزؤكم اليوم، الأحد 29 نوفمبر، هو 26. انقروا «أتممت» بعد القراءة.",
   );
-  expect(juzText(two)).toBe(
-    "السلام عليكم، أجزاؤكم اليوم هي 5 و6. انقروا «أتممت» بعد القراءة.",
+  expect(juzText(two, DATE)).toBe(
+    "السلام عليكم، أجزاؤكم اليوم، الأحد 29 نوفمبر، هي 5 و6. انقروا «أتممت» بعد القراءة.",
   );
-  expect(juzText(three)).toBe(
-    "السلام عليكم، أجزاؤكم اليوم هي 3، 5 و6. انقروا «أتممت» بعد القراءة.",
+  expect(juzText(three, DATE)).toBe(
+    "السلام عليكم، أجزاؤكم اليوم، الأحد 29 نوفمبر، هي 3، 5 و6. انقروا «أتممت» بعد القراءة.",
   );
-  expect(juzText(one, false)).toBe(
-    "جزؤكم اليوم هو 26. انقروا «أتممت» بعد القراءة.",
+  expect(juzText(one, DATE, false)).toBe(
+    "جزؤكم اليوم، الأحد 29 نوفمبر، هو 26. انقروا «أتممت» بعد القراءة.",
   );
   expect(reminderText(two)).toBe(
     "تذكير بقراءتك اليوم: لم تُسجَّل بعد قراءة الجزأين 5 و6 في هذه الختمة.",
@@ -229,4 +256,29 @@ test("weekdayText names the weekday of a date", () => {
   expect(weekdayText("2027-01-16")).toBe("السبت");
   expect(weekdayText("2027-01-17")).toBe("الأحد");
   expect(weekdayText("2027-01-22")).toBe("الجمعة");
+});
+
+test("dayDateText names the weekday, the day in Western digits and the month", () => {
+  expect(dayDateText("2026-11-29")).toBe("الأحد 29 نوفمبر");
+  expect(dayDateText("2027-01-01")).toBe("الجمعة 1 يناير");
+  expect(dayDateText("2027-02-05")).toBe("الجمعة 5 فبراير");
+});
+
+test("dayDateText writes the date as the web app's Intl ar does, every month", () => {
+  const intl = new Intl.DateTimeFormat("ar", {
+    numberingSystem: "latn",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  for (let month = 1; month <= 12; month++) {
+    for (const day of [1, 9, 28]) {
+      const date = `2026-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const expected = intl
+        .format(Date.UTC(2026, month - 1, day))
+        .replace(/\u060C\s*/, " ");
+      expect(dayDateText(date), date).toBe(expected);
+    }
+  }
 });
