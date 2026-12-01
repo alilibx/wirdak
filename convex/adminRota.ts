@@ -501,7 +501,12 @@ export const reassign = adminMutation({
 });
 
 export const markDone = adminMutation({
-  args: { khatmaId: v.id("khatmas"), readId: v.id("rotaReads") },
+  args: {
+    khatmaId: v.id("khatmas"),
+    readId: v.id("rotaReads"),
+    /** Who read it, one of its readers today; missing or null means nobody named. */
+    readerId: v.optional(v.union(v.id("rotaParticipants"), v.null())),
+  },
   handler: async (ctx, args): ReturnType<typeof ops.markDone> => {
     const { khatma, rota } = await requireLiveRota(ctx, args.khatmaId);
     const read = await ctx.db.get(args.readId);

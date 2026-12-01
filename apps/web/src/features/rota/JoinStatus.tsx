@@ -50,8 +50,9 @@ export function ShareJoinLink({
 }
 
 /**
- * Where someone stands with WhatsApp: joined (green), stopped it, or had it stopped for silence
- * (neutral), or not joined yet, which links to sending them the join message again.
+ * Where someone stands with WhatsApp: joined (green), stopped it (neutral), or not joined yet or
+ * stopped for silence, which both link to sending them the join message again: any message they
+ * send turns their messages back on.
  */
 export function JoinChip({
   person,
@@ -73,11 +74,31 @@ export function JoinChip({
       </span>
     );
   }
+  const canSend = joinLink !== null && (isMe || person.phone !== null);
   if (person.silenced) {
+    if (!canSend) {
+      return (
+        <span className={`${chip} min-h-9 bg-paper-2 text-ink-soft`}>
+          {t.rota.silencedMessages}
+        </span>
+      );
+    }
     return (
-      <span className={`${chip} min-h-9 bg-paper-2 text-ink-soft`}>
-        {t.rota.silencedMessages}
-      </span>
+      <a
+        href={
+          isMe
+            ? joinLink
+            : waLink(
+                (person.phone ?? "").replace(/\D/g, ""),
+                t.rota.rejoinMessage(title, joinLink),
+              )
+        }
+        target="_blank"
+        rel="noopener"
+        className={`${chip} min-h-14 bg-paper-2 text-ink-soft no-underline`}
+      >
+        {isMe ? t.rota.silencedMe : t.rota.silencedResend}
+      </a>
     );
   }
   if (person.joined) {
@@ -88,7 +109,7 @@ export function JoinChip({
     );
   }
   const waiting = `${chip} bg-saffron-soft text-saffron-ink`;
-  if (joinLink === null || (!isMe && person.phone === null)) {
+  if (!canSend) {
     return (
       <span className={`${waiting} min-h-9`}>{t.rota.notJoinedShort}</span>
     );

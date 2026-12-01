@@ -736,6 +736,10 @@ export const ar = {
     notJoinedMe: "لم تنضمّ بعد · انضمّ الآن",
     stoppedMessages: "أوقف الرسائل",
     silencedMessages: "أوقفنا الرسائل",
+    silencedResend: "أوقفنا الرسائل · أعد الإرسال",
+    silencedMe: "أوقفنا رسائلك · أعدها الآن",
+    rejoinMessage: (title: string, link: string) =>
+      `السلام عليكم، توقفت رسائل ${title} إليك لأنك لم تردّ منذ مدة. لتعود إليها اضغط الرابط وأرسل الرسالة كما هي: ${link}`,
     requestsHeading: "طلبات الانضمام",
     requestLine: (name: string | null, phone: string) =>
       name ? `${name} · ${phone}` : phone,
@@ -805,6 +809,10 @@ export const ar = {
     assign: "أسنده إلى مشارك",
     readMyself: "سأقرؤه أنا",
     markDone: "سجّله تامّاً",
+    whoReadTitle: (juz: number) => `من قرأ الجزء ${toWesternDigits(juz)}؟`,
+    whoReadHint:
+      "إن اخترت اسمه فهذا يُحسب ردّاً منه، وتعود إليه رسائل الختمة إن كانت متوقفة.",
+    whoReadUnknown: "لا أعرف",
     undoDone: "ليس بعد؟ ألغِ التسجيل",
     pickTitle: (juz: number) => `من يقرأ الجزء ${toWesternDigits(juz)} اليوم؟`,
     finishedToday: "أتمّ جزأه اليوم",

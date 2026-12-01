@@ -7,6 +7,7 @@ import { changeCompletedDays } from "../directory";
 import { isArchived } from "../khatma";
 import { readsFor } from "../rota";
 import { lastRotaDay, targetDay, type RotaConfig } from "../rotaPlace";
+import { getSetting } from "../settings";
 import { localDate } from "../wakingTime";
 import { activeParticipant, isActor, type Actor } from "./people";
 
@@ -30,6 +31,8 @@ export type TodayView = {
    */
   dayAt: number;
   timeZone: string;
+  /** An organizer's mark can say who read the juz' (`markDoneNameOn`). */
+  namesReader: boolean;
   tiles: {
     readId: Id<"rotaReads">;
     juz: number;
@@ -45,11 +48,14 @@ export type TodayView = {
     /** What the partner answered, like `answer`; null once done or when unshared. */
     partnerAnswer: "notYet" | "none" | null;
     /**
-     * Who finished the juz' by their own «أتممت» or typed «تم», shared or not.
-     * Null for an organizer's mark and while unread. The view is for Readings
-     * organizers (and admins) only, so it is no wider than who sees the tile.
+     * Who finished the juz' by their own «أتممت» or typed «تم», shared or not,
+     * or who an organizer's mark named. Null for a mark that named nobody and
+     * while unread. The view is for Readings organizers (and admins) only, so
+     * it is no wider than who sees the tile.
      */
     doneByName: string | null;
+    /** Who reads it now: the reader, and a shared juz's partner until it's reassigned. */
+    readers: { id: Id<"rotaParticipants">; name: string }[];
   }[];
   participants: {
     id: Id<"rotaParticipants">;
@@ -135,6 +141,10 @@ export async function today(
         ? answerOf(r, byId.get(r.partnerId), r.partnerNotYetAt)
         : null,
     doneByName: nameOf(r.doneById ?? null),
+    readers: [r.readerId, r.partnerId ?? null].flatMap((id) => {
+      const p = id && readsFor(r, id) ? byId.get(id) : undefined;
+      return p ? [{ id: p._id, name: p.name }] : [];
+    }),
   }));
   const participants = everyone
     .filter((p) => p.removedAt === null)
@@ -164,6 +174,7 @@ export async function today(
     setupDone: rota.setupDoneAt !== null,
     dayAt: rota.messages.dayAt,
     timeZone: rota.timeZone,
+    namesReader: await getSetting(ctx, "markDoneNameOn"),
     tiles,
     participants,
   };
@@ -244,11 +255,20 @@ export async function reassign(
   return { ok: true };
 }
 
+/**
+ * Records a juz' of the day as read. `readerId` names who read it, one of the
+ * people reading it now: the mark is credited to them and, with
+ * `namedCountsAsReplyOn`, counts as their reply for the silence rule, so it
+ * turns their messages back on. With `markDoneNameOn` off the name is ignored.
+ */
 export async function markDone(
   ctx: MutationCtx,
   khatma: Doc<"khatmas">,
   _rota: RotaConfig,
-  args: { readId: Id<"rotaReads"> },
+  args: {
+    readId: Id<"rotaReads">;
+    readerId?: Id<"rotaParticipants"> | null;
+  },
   actor: Actor,
 ): Promise<
   { ok: true; completed: boolean } | { error: "not_found" | "closed" }
@@ -256,14 +276,29 @@ export async function markDone(
   const found = await readOf(ctx, khatma, args.readId);
   if (!found) return { error: "not_found" };
   if (found.day.closedAt !== null) return { error: "closed" };
+  const named =
+    args.readerId != null && (await getSetting(ctx, "markDoneNameOn"))
+      ? args.readerId
+      : null;
+  if (named !== null && !readsFor(found.read, named)) {
+    return { error: "not_found" };
+  }
   const now = Date.now();
   if (found.read.doneAt === null) {
     await ctx.db.patch(found.read._id, {
       doneAt: now,
       doneByOrganizer: true,
-      doneById: null,
+      doneById: named,
     });
-    await scheduleRotaCheer(ctx, found.read._id, now, null);
+    await scheduleRotaCheer(ctx, found.read._id, now, named);
+    // The organizer vouches that they read it: that's their reply.
+    if (named !== null && (await getSetting(ctx, "namedCountsAsReplyOn"))) {
+      await ctx.db.patch(named, {
+        lastReplyAt: now,
+        silentDays: 0,
+        silencedAt: null,
+      });
+    }
   }
   // The organizer marking their own juz' is their reply: they never go silent.
   // That includes one they share as its second reader, while they still read it.

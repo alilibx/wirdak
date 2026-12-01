@@ -2,7 +2,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import type { TodayView } from "@convex/lib/rotaOps";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../../i18n/ar";
 import { TodayPanel, type Tile } from "./TodayPanel";
 
@@ -10,9 +10,13 @@ vi.mock("../../lib/session", () => ({
   useSessionToken: () => "tok",
   getSessionToken: () => "tok",
 }));
-vi.mock("convex/react", () => ({
-  useMutation: () => vi.fn().mockResolvedValue({ ok: true }),
-}));
+const mutate = vi.hoisted(() => vi.fn());
+vi.mock("convex/react", () => ({ useMutation: () => mutate }));
+
+beforeEach(() => {
+  mutate.mockReset();
+  mutate.mockResolvedValue({ ok: true });
+});
 
 const pid = (id: string) => id as Id<"rotaParticipants">;
 
@@ -30,6 +34,7 @@ function tile(juz: number, more: Partial<Tile> = {}): Tile {
     partnerName: null,
     partnerAnswer: null,
     doneByName: null,
+    readers: [{ id: pid("p1"), name: "سعد" }],
     ...more,
   };
 }
@@ -49,6 +54,7 @@ function makeView(tiles: Tile[]): TodayView {
     setupDone: true,
     dayAt: 480,
     timeZone: "UTC",
+    namesReader: true,
     tiles,
     participants: [
       { id: pid("p1"), name: "سعد", isMe: false, doneToday: false },
@@ -146,5 +152,68 @@ describe("TodayPanel", () => {
     const sheet = screen.getByRole("dialog", { name: t.rota.unreadTitle(5) });
     expect(within(sheet).getByText(t.rota.holder("سعد"))).toBeVisible();
     expect(within(sheet).getByText(t.rota.answerNone)).toBeVisible();
+  });
+
+  it("marking a juz' done asks who read it, and sends the name", async () => {
+    renderPanel(makeView([tile(5)]));
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", {
+        name: t.rota.tileLabel(5, t.rota.legendUnread),
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: t.rota.markDone }));
+    const sheet = screen.getByRole("dialog", { name: t.rota.whoReadTitle(5) });
+    expect(within(sheet).getByText(t.rota.whoReadHint)).toBeVisible();
+    await user.click(within(sheet).getByRole("button", { name: "سعد" }));
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ readId: "r5", readerId: pid("p1") }),
+    );
+  });
+
+  it("«لا أعرف» marks it done naming nobody", async () => {
+    renderPanel(
+      makeView([
+        tile(5, {
+          ...shared,
+          readers: [
+            { id: pid("p1"), name: "سعد" },
+            { id: pid("p9"), name: "ليلى" },
+          ],
+        }),
+      ]),
+    );
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", {
+        name: t.rota.tileLabel(5, t.rota.legendUnread),
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: t.rota.markDone }));
+    const sheet = screen.getByRole("dialog", { name: t.rota.whoReadTitle(5) });
+    expect(within(sheet).getByRole("button", { name: "ليلى" })).toBeVisible();
+    await user.click(
+      within(sheet).getByRole("button", { name: t.rota.whoReadUnknown }),
+    );
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ readId: "r5", readerId: null }),
+    );
+  });
+
+  it("marks it done at once when naming is off", async () => {
+    renderPanel({ ...makeView([tile(5)]), namesReader: false });
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", {
+        name: t.rota.tileLabel(5, t.rota.legendUnread),
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: t.rota.markDone }));
+    expect(
+      screen.queryByRole("dialog", { name: t.rota.whoReadTitle(5) }),
+    ).toBeNull();
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ readId: "r5", readerId: null }),
+    );
   });
 });

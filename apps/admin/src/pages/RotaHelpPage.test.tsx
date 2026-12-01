@@ -189,6 +189,7 @@ describe("RotaHelpPage", () => {
     expect(m.fns["adminRota:markDone"]).toHaveBeenCalledWith({
       ...scope,
       readId: "r1",
+      readerId: null,
     });
   });
 

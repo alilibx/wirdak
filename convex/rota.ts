@@ -980,7 +980,12 @@ export const reassign = sessionMutation({
 });
 
 export const markDone = sessionMutation({
-  args: { inviteCode: v.string(), readId: v.id("rotaReads") },
+  args: {
+    inviteCode: v.string(),
+    readId: v.id("rotaReads"),
+    /** Who read it, one of its readers today; missing or null means nobody named. */
+    readerId: v.optional(v.union(v.id("rotaParticipants"), v.null())),
+  },
   handler: async (ctx, args): ReturnType<typeof ops.markDone> => {
     const { person, khatma, rota } = await requireRotaOrganizer(
       ctx,

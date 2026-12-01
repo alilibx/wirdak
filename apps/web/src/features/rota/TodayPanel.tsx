@@ -93,6 +93,7 @@ export function TileSheet({
   const markDone = useMutation(backend.markDone);
   const markNotDone = useMutation(backend.markNotDone);
   const [picking, setPicking] = useState(false);
+  const [naming, setNaming] = useState(false);
   const { busy, error, run } = useRotaCall(todayErrors);
   const me = view.participants.find((p) => p.isMe);
   const args = backend.authArgs();
@@ -102,6 +103,12 @@ export function TileSheet({
       () => reassign({ ...args, readId: tile.readId, participantId }),
       onClose,
     );
+  const mark = (readerId: Id<"rotaParticipants"> | null) =>
+    run(() => markDone({ ...args, readId: tile.readId, readerId }), onClose);
+  // Who the organizer can say read it. Their own mark already counts as theirs.
+  const nameable = view.namesReader
+    ? tile.readers.filter((r) => r.id !== me?.id)
+    : [];
 
   if (tile.state === "done") {
     return (
@@ -185,6 +192,41 @@ export function TileSheet({
     );
   }
 
+  if (naming) {
+    return (
+      <Sheet title={t.rota.whoReadTitle(tile.juz)} onClose={onClose}>
+        <p className="text-ink-soft">{t.rota.whoReadHint}</p>
+        <ul className="mt-3 grid gap-2">
+          {nameable.map((person) => (
+            <li key={person.id}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void mark(person.id)}
+                className="flex min-h-14 w-full items-center rounded-ui border-2 border-line bg-card px-4 text-start font-medium disabled:opacity-60"
+              >
+                {person.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 grid gap-3">
+          <Button
+            variant="ghost"
+            disabled={busy}
+            onClick={() => void mark(null)}
+          >
+            {t.rota.whoReadUnknown}
+          </Button>
+          <Button variant="ghost" onClick={() => setNaming(false)}>
+            {t.rota.back}
+          </Button>
+        </div>
+        <ErrorLine error={error} />
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet title={t.rota.unreadTitle(tile.juz)} onClose={onClose}>
       {tile.partnerName !== null ? (
@@ -236,7 +278,7 @@ export function TileSheet({
           variant="ghost"
           disabled={busy}
           onClick={() =>
-            void run(() => markDone({ ...args, readId: tile.readId }), onClose)
+            nameable.length > 0 ? setNaming(true) : void mark(null)
           }
         >
           {t.rota.markDone}

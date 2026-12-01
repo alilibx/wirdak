@@ -737,6 +737,40 @@ test("a day runs from the admin's screens: today, a reassign, a mark", async () 
   expect(notes.slice(-3)).toEqual(["reassign", "markDone", "markNotDone"]);
 });
 
+test("the admin's mark can name who read it, audited", async () => {
+  const t = convexTest(schema, modules);
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "rotaStartNextDay",
+      value: false,
+      updatedAt: NOW,
+    }),
+  );
+  const { khatmaId, readerId } = await running(t, { firstDate: "2027-01-15" });
+  const args = { adminToken, khatmaId };
+  await t.mutation(internal.rotaDays.tick, { khatmaId });
+  const today = await t.query(api.adminRota.today, args);
+  const tile = today?.tiles.find((x) => x.readerId === readerId);
+  expect(tile).toBeDefined();
+  await t.run((ctx) => ctx.db.patch(readerId, { silencedAt: 1 }));
+
+  expect(
+    await t.mutation(api.adminRota.markDone, {
+      ...args,
+      readId: tile!.readId,
+      readerId,
+    }),
+  ).toMatchObject({ ok: true });
+
+  expect((await t.run((ctx) => ctx.db.get(tile!.readId)))?.doneById).toBe(
+    readerId,
+  );
+  expect((await t.run((ctx) => ctx.db.get(readerId)))?.silencedAt).toBeNull();
+  const last = (await auditRows(t)).at(-1);
+  expect(last?.note).toBe("markDone");
+  expect(JSON.stringify(last)).toContain(readerId);
+});
+
 test("the join link is drawn once, and recorded once", async () => {
   const t = convexTest(schema, modules);
   const { khatmaId } = await running(t);

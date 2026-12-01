@@ -999,3 +999,149 @@ test("a shared juz' reassigned first to its partner covers the partner once, as 
   expect(covered.filter((r) => r.participantId === partner)).toHaveLength(1);
   expect(covered.filter((r) => r.participantId === first)).toHaveLength(1);
 });
+
+/** Turns an admin switch off. */
+const settingOff = (t: T, key: string) =>
+  t.run((ctx) =>
+    ctx.db.insert("settings", { key, value: false, updatedAt: 0 }),
+  );
+
+/** The organizer marks a juz' done and names who read it. */
+function markFor(
+  t: T,
+  s: Setup,
+  readId: Id<"rotaReads">,
+  readerId: Id<"rotaParticipants"> | null,
+) {
+  return t.mutation(api.rota.markDone, {
+    sessionToken: s.token,
+    inviteCode: s.inviteCode,
+    readId,
+    readerId,
+  });
+}
+
+test("today lists who reads each juz' now, and whether a mark can name them", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const { first, partner, third } = await sharedEight(t, s);
+  const view = await today(t, s);
+  expect(view?.namesReader).toBe(true);
+  const eight = view?.tiles.find((x) => x.juz === 8);
+  expect(eight?.readers.map((r) => r.id)).toEqual([first, partner]);
+
+  // Reassigned, the partner doesn't read it any more.
+  await act(t, s, "reassign", { readId: eight!.readId, participantId: third });
+  expect((await tile(t, s, 8)).readers).toEqual([
+    { id: third, name: expect.any(String) },
+  ]);
+
+  await settingOff(t, "markDoneNameOn");
+  expect((await today(t, s))?.namesReader).toBe(false);
+});
+
+test("naming the day's reader records them and turns their messages back on", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const reader = await add(t, s, 8);
+  await join(t, reader);
+  await startDay(t, s);
+  await t.run((ctx) =>
+    ctx.db.patch(reader, { silentDays: 7, lastReplyAt: 1, silencedAt: 1 }),
+  );
+  const eight = await tile(t, s, 8);
+
+  expect(await markFor(t, s, eight.readId, reader)).toEqual({
+    ok: true,
+    completed: false,
+  });
+
+  expect(await t.run((ctx) => ctx.db.get(eight.readId))).toMatchObject({
+    doneByOrganizer: true,
+    doneById: reader,
+  });
+  expect(await t.run((ctx) => ctx.db.get(reader))).toMatchObject({
+    lastReplyAt: expect.toSatisfy((at: number) => at >= NOW),
+    silentDays: 0,
+    silencedAt: null,
+  });
+  expect((await tile(t, s, 8)).doneByName).toBe(
+    (await t.run((ctx) => ctx.db.get(reader)))!.name,
+  );
+});
+
+test("naming a shared juz's partner credits them, and the first reader is still owed thanks", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const { first, partner, eight } = await sharedEight(t, s);
+  await t.run((ctx) =>
+    ctx.db.patch(partner, { silentDays: 7, lastReplyAt: 1, silencedAt: 1 }),
+  );
+
+  await markFor(t, s, eight.readId, partner);
+
+  const read = await t.run((ctx) => ctx.db.get(eight.readId));
+  expect(read).toMatchObject({ doneById: partner });
+  expect(read?.thankedIds ?? []).not.toContain(first);
+  expect((await t.run((ctx) => ctx.db.get(partner)))?.silencedAt).toBeNull();
+  expect((await tile(t, s, 8)).doneByName).toBe("شريك");
+});
+
+test("naming someone who doesn't read the juz' today is refused", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  await add(t, s, 8);
+  const other = await add(t, s, 9);
+  await startDay(t, s);
+  const eight = await tile(t, s, 8);
+
+  expect(await markFor(t, s, eight.readId, other)).toEqual({
+    error: "not_found",
+  });
+  expect((await t.run((ctx) => ctx.db.get(eight.readId)))?.doneAt).toBeNull();
+});
+
+test("with namedCountsAsReplyOn off, naming records the reader but leaves the silence count", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const reader = await add(t, s, 8);
+  await join(t, reader);
+  await startDay(t, s);
+  await settingOff(t, "namedCountsAsReplyOn");
+  await t.run((ctx) =>
+    ctx.db.patch(reader, { silentDays: 7, lastReplyAt: 1, silencedAt: 1 }),
+  );
+  const eight = await tile(t, s, 8);
+
+  await markFor(t, s, eight.readId, reader);
+
+  expect((await t.run((ctx) => ctx.db.get(eight.readId)))?.doneById).toBe(
+    reader,
+  );
+  expect(await t.run((ctx) => ctx.db.get(reader))).toMatchObject({
+    lastReplyAt: 1,
+    silentDays: 7,
+    silencedAt: 1,
+  });
+});
+
+test("with markDoneNameOn off, a name is ignored", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const reader = await add(t, s, 8);
+  await join(t, reader);
+  await startDay(t, s);
+  await settingOff(t, "markDoneNameOn");
+  await t.run((ctx) =>
+    ctx.db.patch(reader, { silentDays: 7, lastReplyAt: 1, silencedAt: 1 }),
+  );
+  const eight = await tile(t, s, 8);
+
+  await markFor(t, s, eight.readId, reader);
+
+  expect(await t.run((ctx) => ctx.db.get(eight.readId))).toMatchObject({
+    doneByOrganizer: true,
+    doneById: null,
+  });
+  expect((await t.run((ctx) => ctx.db.get(reader)))?.silencedAt).toBe(1);
+});

@@ -38,4 +38,32 @@ describe("JoinChip", () => {
       screen.getByRole("link", { name: t.rota.notJoinedMe }),
     ).toHaveAttribute("href", link);
   });
+
+  it("someone stopped for silence can be sent the join message to come back", () => {
+    chip({ ...base, joined: true, silenced: true, phone: "+971501234567" });
+    const a = screen.getByRole("link", { name: t.rota.silencedResend });
+    expect(a).toHaveAttribute("href", expect.stringContaining("971501234567"));
+    expect(a).toHaveAttribute(
+      "href",
+      expect.stringContaining(encodeURIComponent(link)),
+    );
+  });
+
+  it("the organizer stopped for silence opens the join message themselves", () => {
+    chip({ ...base, joined: true, silenced: true, phone: null }, true);
+    expect(
+      screen.getByRole("link", { name: t.rota.silencedMe }),
+    ).toHaveAttribute("href", link);
+  });
+
+  it("someone stopped for silence whose number is hidden shows no link", () => {
+    chip({ ...base, joined: true, silenced: true, phone: null });
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText(t.rota.silencedMessages)).toBeInTheDocument();
+  });
+
+  it("someone who stopped messages themselves shows no link", () => {
+    chip({ ...base, joined: true, stopped: true, phone: "+971501234567" });
+    expect(screen.queryByRole("link")).toBeNull();
+  });
 });

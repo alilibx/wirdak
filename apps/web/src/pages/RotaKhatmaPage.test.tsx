@@ -491,7 +491,11 @@ describe("Today", () => {
       within(grid()).getByRole("button", { name: "الجزء 8، لم يُقرأ" }),
     );
     await user.click(screen.getByRole("button", { name: t.rota.markDone }));
-    expect(m.fns.markDone).toHaveBeenCalledWith({ ...args, readId: "r8" });
+    expect(m.fns.markDone).toHaveBeenCalledWith({
+      ...args,
+      readId: "r8",
+      readerId: null,
+    });
   });
 
   it("a done juz' can be taken back", async () => {
@@ -1401,9 +1405,13 @@ describe("People", () => {
         within(rowOf(2)).getByText(t.rota.stoppedMessages),
       ).toBeInTheDocument();
       expect(within(rowOf(2)).queryByText(t.rota.joined)).toBeNull();
+      // Wirdak stopped: the organizer can send them the join message to come back.
       expect(
-        within(rowOf(3)).getByText(t.rota.silencedMessages),
+        within(rowOf(3)).getByRole("link", { name: t.rota.silencedResend }),
       ).toBeInTheDocument();
+      expect(
+        within(rowOf(2)).queryByRole("link", { name: t.rota.silencedResend }),
+      ).toBeNull();
       expect(screen.queryByRole("link", { name: t.rota.notJoined })).toBeNull();
     });
 
@@ -1593,7 +1601,11 @@ describe("the new layout", () => {
       within(grid()).getByRole("button", { name: "الجزء 8، لم يُقرأ" }),
     );
     await user.click(screen.getByRole("button", { name: t.rota.markDone }));
-    expect(m.fns.markDone).toHaveBeenCalledWith({ ...args, readId: "r8" });
+    expect(m.fns.markDone).toHaveBeenCalledWith({
+      ...args,
+      readId: "r8",
+      readerId: null,
+    });
   });
 
   it("says when the day is complete, under the card", () => {
