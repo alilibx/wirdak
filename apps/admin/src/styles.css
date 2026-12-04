@@ -146,6 +146,8 @@
   --color-ink: var(--foreground);
   --color-ink-soft: var(--muted-foreground);
   --color-line: var(--border);
+  --color-field: var(--card);
+  --color-field-line: var(--input);
   --color-green: var(--primary);
   --color-green-deep: var(--primary);
   --color-gold: var(--sidebar-primary);
@@ -214,6 +216,8 @@ html.dark {
   --ink: var(--foreground);
   --ink-soft: var(--muted-foreground);
   --line: var(--border);
+  --field: var(--card);
+  --field-line: var(--input);
   --green: var(--primary);
   --green-deep: var(--primary);
   --gold: var(--sidebar-primary);
