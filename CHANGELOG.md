@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.0](https://github.com/alilibx/wirdak/compare/v0.14.0...v0.15.0) (2026-12-04)
+
+
+### Features
+
+* **rota:** name the day and date in the daily juz' message ([#80](https://github.com/alilibx/wirdak/issues/80)) ([63f7678](https://github.com/alilibx/wirdak/commit/63f7678e4cdee062c980c2ef0dadc654a77b3268))
+* **rota:** show ajza' whose reader hasn't joined, with the join message one tap away ([#82](https://github.com/alilibx/wirdak/issues/82)) ([b9006ac](https://github.com/alilibx/wirdak/commit/b9006ac378cb25707f62dabd0e51a409c29cf68e))
+* **rota:** show the khatma's state and one clear pause button ([#79](https://github.com/alilibx/wirdak/issues/79)) ([470c49b](https://github.com/alilibx/wirdak/commit/470c49b1a690b34793f9339343057cdeb3274ae5))
+* **rota:** stop a reader's messages after N unread ajza' in a row ([#81](https://github.com/alilibx/wirdak/issues/81)) ([f3a7656](https://github.com/alilibx/wirdak/commit/f3a765602466d95b2fa62efd95847b82cd05c8e5))
+
+
+### Bug Fixes
+
+* **rota:** use theme field tokens in rota form inputs ([#85](https://github.com/alilibx/wirdak/issues/85)) ([820909b](https://github.com/alilibx/wirdak/commit/820909b45caec9bac30197345a6f0a5d11c410f4))
+
 ## [0.14.0](https://github.com/alilibx/wirdak/compare/v0.13.0...v0.14.0) (2026-11-12)
 
 
