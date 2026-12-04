@@ -11,7 +11,7 @@ import { t } from "../i18n/ar";
 import { useAdminToken } from "../lib/adminSession";
 
 const fieldClass =
-  "mt-2 min-h-14 w-full rounded-ui border-2 border-line bg-white px-4 text-ink";
+  "mt-2 min-h-14 w-full rounded-ui border-2 border-field-line bg-field px-4 text-ink";
 
 const errors: Record<string, string> = {
   ...webT.rota.errors,
