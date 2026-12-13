@@ -39,6 +39,8 @@ type EnvName =
   // both sides sign and check those relays with.
   | "WHATSAPP_RELAY_URL"
   | "WHATSAPP_RELAY_SECRET"
+  // Staging only: the numbers it may message (it shares production's number).
+  | "WHATSAPP_ALLOWED_RECIPIENTS"
   // Only the link-preview endpoint reads this.
   | "PREVIEW_SECRET"
   // The admin panel's origin (spec 4.2, 11).
@@ -88,6 +90,8 @@ export function inboundSource(): "meta" | "relay" | null {
 
 export function whatsappConfigured(): boolean {
   if (!SEND_ENV.every((name) => env(name) !== undefined)) return false;
+  // Staging can message only listed numbers; with none, no code could be answered.
+  if (isStaging() && allowedRecipients().length === 0) return false;
   switch (inboundSource()) {
     case "meta":
       return META_ENV.every((name) => env(name) !== undefined);
@@ -453,16 +457,39 @@ export function describeMessage(payload: unknown): string {
  * set; prod logs keep to the HTTP status and Graph error code.
  */
 /**
- * `refused` means Graph answered with an error status, so nothing was sent;
+ * `refused` means nothing was sent: Graph answered with an error status, or
+ * this is staging and the number isn't in `WHATSAPP_ALLOWED_RECIPIENTS`;
  * `failed` means no answer came (or nothing could be tried), so it may have been.
  */
 type PostOutcome = "sent" | "refused" | "failed";
+
+/**
+ * The digits of each number in `WHATSAPP_ALLOWED_RECIPIENTS`: full
+ * international numbers in Latin digits, separated by commas. Spaces, `+` and
+ * dashes are ignored, so `+971 50 000 0001` and `971500000001` are the same.
+ */
+function allowedRecipients(): string[] {
+  return (env("WHATSAPP_ALLOWED_RECIPIENTS") ?? "")
+    .split(",")
+    .map((entry) => entry.replace(/\D/g, ""))
+    .filter((entry) => entry !== "");
+}
+
+/** Staging shares production's number, so it may message only the listed numbers. */
+function stagingMayMessage(digits: string): boolean {
+  return allowedRecipients().includes(digits);
+}
 
 async function postMessage(
   to: string,
   payload: Record<string, unknown>,
 ): Promise<PostOutcome> {
   const digits = to.replace(/\D/g, "");
+  // Checked before anything is logged or sent, and never logs the number.
+  if (isStaging() && !stagingMayMessage(digits)) {
+    console.error("whatsapp_recipient_not_allowed: message not sent");
+    return "refused";
+  }
   const token = env("WHATSAPP_ACCESS_TOKEN");
   if (!token) {
     if (isDev()) {

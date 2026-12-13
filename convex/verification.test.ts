@@ -1165,6 +1165,7 @@ function twoDeployments(opts: { relayDown?: boolean } = {}) {
   const asStaging = async <R>(fn: () => Promise<R>): Promise<R> => {
     const saved = { ...process.env };
     vi.stubEnv("WIRDAK_ENV", "staging");
+    vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", PHONE);
     vi.stubEnv("SITE_URL", STAGING_SITE);
     vi.stubEnv("WHATSAPP_APP_SECRET", "");
     vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "");

@@ -67,6 +67,7 @@ Set per deployment in the Convex dashboard (Settings, Environment Variables) or 
 Staging and production share one WhatsApp number, so the WhatsApp names differ (see "WhatsApp on staging" below):
 
 - **Both:** `WHATSAPP_PUBLIC_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_GRAPH_VERSION`, `WHATSAPP_RELAY_SECRET` (the same value on both), and `SITE_URL` (each its own).
+- **Staging only:** `WHATSAPP_ALLOWED_RECIPIENTS`.
 - **Production only:** `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_RELAY_URL`.
 - **Never on staging:** `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`. A deployment that holds the app secret takes messages from Meta and refuses relays; one that holds only the relay secret takes relays and refuses Meta. Keeping the app secret off staging means staging access can't forge a Meta webhook call to production.
 
@@ -83,12 +84,13 @@ Staging and production share one WhatsApp number, so the WhatsApp names differ (
 | `WHATSAPP_RELAY_URL`       | Production only. Staging's relay endpoint, `https://basic-mockingbird-167.eu-west-1.convex.site/whatsapp/relay`. Production relays a message it has no code for there. Unset, production relays nothing. Not a secret. Must be `https://`. | Change it if staging's Convex deployment changes. |
 | `WHATSAPP_RELAY_SECRET`    | Shared by production and staging, never equal to the Meta app secret. Signs each relay (`X-Wirdak-Relay-Signature`, HMAC-SHA256 over `X-Wirdak-Relay-Timestamp` and the body). Staging refuses a relay that is unsigned, signed with another secret, or more than 5 minutes old. Values shorter than 32 characters count as unset. Secret. | `openssl rand -hex 32`, then set the new value on staging and production one right after the other. Relays fail in between, and staging-started codes get production's "no code found" reply. |
 | `ADMIN_SITE_URL`           | The admin panel's origin, no trailing slash: `https://admin.wirdak.app`, or `https://stg-admin.wirdak.app` on staging. `/api/admin/verification/start` allows it as its only CORS origin, and the admin sign-in alert links to it. Not a secret. | Change it when the admin domain changes. Read at runtime, so no redeploy is needed. |
+| `WHATSAPP_ALLOWED_RECIPIENTS` | Staging only. The numbers staging may message, comma-separated, each a full international number in Latin digits (`+971 50 000 0001`). Spaces, `+` and dashes are ignored, so only the digits are compared. Staging sends to nobody else, and to nobody when this is unset. Production ignores it. Not a secret. | Edit the list in Convex. Read at runtime, so no redeploy is needed. |
 | `PREVIEW_SECRET`           | Shared secret the Vercel link-preview function sends in `X-Preview-Secret`. `GET /api/preview` answers 401 without it. Secret. Must equal the Vercel value. | Generate a new random string, set it in that environment's Convex deployment and in Vercel (same environment) to the same value, then redeploy Vercel. Previews fall back to the generic card in between. |
 | `VAPID_PUBLIC_KEY`         | Web Push (VAPID) public key. The browser subscribes with it (`api.push.publicKey` serves it to the web app) and the push services check it. Public. | Rotate the pair together, see "Web Push keys" below.                                                                                                              |
 | `VAPID_PRIVATE_KEY`        | The matching VAPID private key. Signs every push from `convex/pushNode.ts`. Secret.                                      | Rotate the pair together, see "Web Push keys" below.                                                                                                              |
 | `VAPID_SUBJECT`            | A contact for the push services, `mailto:you@example.com` or an `https://` URL. Sent with every push.                    | Not a secret. Change it if the contact changes.                                                                                                                   |
 
-Each deployment answers `whatsapp_not_configured` from `/api/verification/start` until its values are set: the four sending `WHATSAPP_*` names and `SITE_URL`, plus either `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` (production) or `WHATSAPP_RELAY_SECRET` (staging). The site then shows "التحقق عبر واتساب غير متاح الآن. نعمل على إصلاحه." and nobody can sign in.
+Each deployment answers `whatsapp_not_configured` from `/api/verification/start` until its values are set: the four sending `WHATSAPP_*` names and `SITE_URL`, plus either `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` (production) or `WHATSAPP_RELAY_SECRET` and a non-empty `WHATSAPP_ALLOWED_RECIPIENTS` (staging). The site then shows "التحقق عبر واتساب غير متاح الآن. نعمل على إصلاحه." and nobody can sign in.
 
 ### WhatsApp on staging
 
@@ -99,7 +101,9 @@ Meta sends every message for the business number to one webhook, production's. A
 3. Staging checks the signature and timestamp, dedupes by `waMessageId`, applies its own per-phone limit, and matches the code. When it took the message (a match, a PIN for an existing staging account, a duplicate, or a rate-limited phone) it sends that reply itself, with its own `SITE_URL`, then answers `{"handled": true}`. The reply is sent before the answer rather than queued, so a PIN is never stored in staging's scheduled functions. Otherwise it answers `{"handled": false}` and sends nothing.
 4. Production sends its "no code found" reply only when staging answered `false`, failed, or took more than 10 seconds.
 
-So each message gets one reply, from the environment the code belongs to. If staging takes a message but its answer is lost on the way back or arrives after 10 seconds (a very slow Graph send), the person can get both staging's reply and production's "no code found". The sign-in still works, because the page follows the verification's status, not the message.
+So each message gets one reply, from the environment the code belongs to, except that a number not listed in `WHATSAPP_ALLOWED_RECIPIENTS` gets no reply from staging at all. If staging takes a message but its answer is lost on the way back or arrives after 10 seconds (a very slow Graph send), the person can get both staging's reply and production's "no code found". The sign-in still works, because the page follows the verification's status, not the message.
+
+Staging shares production's number, so it sends only to the numbers in `WHATSAPP_ALLOWED_RECIPIENTS`. A refused send is logged as `whatsapp_recipient_not_allowed`, without the number.
 
 Staging holds `WHATSAPP_ACCESS_TOKEN`, so anyone with staging env access can send messages from the business number. It never holds the app secret, so they can't make production accept a forged inbound message.
 
@@ -218,7 +222,7 @@ Left:
 2. **WhatsApp setup (ARQ-246).** In the Meta app, set the webhook callback URL to `https://healthy-rabbit-33.eu-west-1.convex.site/whatsapp/webhook` and the verify token to the value of `WHATSAPP_VERIFY_TOKEN`, then subscribe to `messages`. Then set the variables (see "WhatsApp on staging"):
    1. Generate the relay secret once: `openssl rand -hex 32`.
    2. **Production:** the six Meta `WHATSAPP_*` variables, plus `WHATSAPP_RELAY_SECRET` (that value) and `WHATSAPP_RELAY_URL` = `https://basic-mockingbird-167.eu-west-1.convex.site/whatsapp/relay`.
-   3. **Staging:** `WHATSAPP_PUBLIC_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_GRAPH_VERSION` with production's values, and `WHATSAPP_RELAY_SECRET` (the same value). Do not set `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` or `WHATSAPP_RELAY_URL` on staging. Staging needs no webhook of its own in Meta.
+   3. **Staging:** `WHATSAPP_PUBLIC_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_GRAPH_VERSION` with production's values, `WHATSAPP_RELAY_SECRET` (the same value), and `WHATSAPP_ALLOWED_RECIPIENTS` (the numbers of the people who test on staging). Do not set `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` or `WHATSAPP_RELAY_URL` on staging. Staging needs no webhook of its own in Meta.
    4. Check it: start a sign-in on `stg.wirdak.app`, send the ready-made message, and confirm that exactly one reply arrives and that its link opens `stg.wirdak.app`. Then do the same on `wirdak.app`.
 3. **Real-phone test.** On a real phone open the production site, start a khatma, press the WhatsApp button, send the ready-made message, confirm "نعم، هذا رقمي", then create a khatma, take a juz', and finish it. Repeat with a second phone using the invite link.
 
