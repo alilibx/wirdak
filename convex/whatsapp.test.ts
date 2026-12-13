@@ -439,6 +439,72 @@ test("sendText in prod never logs message bodies", async () => {
   expect(logged()).toContain("500");
 });
 
+test("staging sends to a listed number", async () => {
+  const t = convexTest(schema, modules);
+  vi.stubEnv("WIRDAK_ENV", "staging");
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "+971 50 000 0001");
+  await t.action(internal.whatsapp.sendText, {
+    to: "971500000001",
+    body: "مرحبا",
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("staging refuses an unlisted number", async () => {
+  const t = convexTest(schema, modules);
+  vi.stubEnv("WIRDAK_ENV", "staging");
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "+971 50 000 0001");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await t.action(internal.whatsapp.sendText, {
+    to: "+971500000002",
+    body: "مرحبا",
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("staging with no list sends to nobody", async () => {
+  const t = convexTest(schema, modules);
+  vi.stubEnv("WIRDAK_ENV", "staging");
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await t.action(internal.whatsapp.sendText, {
+    to: "+971500000001",
+    body: "مرحبا",
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("production ignores the list", async () => {
+  const t = convexTest(schema, modules);
+  vi.stubEnv("WIRDAK_ENV", "prod");
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "+971 50 000 0001");
+  await t.action(internal.whatsapp.sendText, {
+    to: "+971500000002",
+    body: "مرحبا",
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("a refused number is never logged", async () => {
+  const t = convexTest(schema, modules);
+  vi.stubEnv("WIRDAK_ENV", "staging");
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "+971 50 000 0001");
+  const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) =>
+    vi.spyOn(console, m).mockImplementation(() => {}),
+  );
+  await t.action(internal.whatsapp.sendText, {
+    to: "+971500000002",
+    body: "مرحبا",
+  });
+  expect(console.error).toHaveBeenCalledWith(
+    expect.stringContaining("whatsapp_recipient_not_allowed"),
+  );
+  const logged = spies
+    .flatMap((s) => s.mock.calls.flat().map(String))
+    .join(" ");
+  expect(logged).not.toContain("971500000002");
+});
+
 /** Replaces fetch with one answering the given statuses in order. */
 function fetchAnswering(...statuses: number[]) {
   const mock = vi.fn(async () => {
@@ -1099,6 +1165,7 @@ test("relay endpoint never matches a button tap to a sign-in code", async () => 
   asStaging();
   // staging itself, so a tap marked for staging is this deployment's
   vi.stubEnv("WIRDAK_ENV", "staging");
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "+971501234567");
   const t = convexTest(schema, modules);
   await t.run((ctx) =>
     ctx.db.insert("verifications", {

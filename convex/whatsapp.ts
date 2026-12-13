@@ -39,6 +39,8 @@ type EnvName =
   // both sides sign and check those relays with.
   | "WHATSAPP_RELAY_URL"
   | "WHATSAPP_RELAY_SECRET"
+  // Staging only: the numbers it may message (it shares production's number).
+  | "WHATSAPP_ALLOWED_RECIPIENTS"
   // Only the link-preview endpoint reads this.
   | "PREVIEW_SECRET"
   // The admin panel's origin (spec 4.2, 11).
@@ -458,11 +460,27 @@ export function describeMessage(payload: unknown): string {
  */
 type PostOutcome = "sent" | "refused" | "failed";
 
+/**
+ * Staging shares production's number, so it may message only the numbers in
+ * `WHATSAPP_ALLOWED_RECIPIENTS` (comma-separated, any format, compared by digits).
+ */
+function stagingMayMessage(digits: string): boolean {
+  return (env("WHATSAPP_ALLOWED_RECIPIENTS") ?? "")
+    .split(",")
+    .map((entry) => entry.replace(/\D/g, ""))
+    .some((entry) => entry !== "" && entry === digits);
+}
+
 async function postMessage(
   to: string,
   payload: Record<string, unknown>,
 ): Promise<PostOutcome> {
   const digits = to.replace(/\D/g, "");
+  // Checked before anything is logged or sent, and never logs the number.
+  if (isStaging() && !stagingMayMessage(digits)) {
+    console.error("whatsapp_recipient_not_allowed: message not sent");
+    return "refused";
+  }
   const token = env("WHATSAPP_ACCESS_TOKEN");
   if (!token) {
     if (isDev()) {
