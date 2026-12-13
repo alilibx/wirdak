@@ -40,7 +40,8 @@ anonymous Convex backend, with no cloud account and no real WhatsApp.
   `feat:` bumps the minor version and a `fix:` the patch.
 - Fill in the [PR template](.github/pull_request_template.md). CI runs install, typecheck, lint, test, and the web
   build on every pull request; it must pass before review.
-- The maintainer reviews every change. Pull requests are squash-merged.
+- The maintainer, or the maintainer's factory, reviews every change. Pull requests are squash-merged, except the
+  factory's single-commit pull requests, which are rebase-merged so the author is kept.
 
 ## What we won't merge
 
