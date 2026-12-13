@@ -1,2 +1,8 @@
-# The maintainer reviews every change.
-* @alilibx
+# The maintainer reviews changes to the files that control access, deploys and releases.
+/.github/ @alilibx
+/apps/web/vercel.json @alilibx
+/apps/admin/vercel.json @alilibx
+/convex.json @alilibx
+/release-please-config.json @alilibx
+/CLAUDE.md @alilibx
+/CONTRIBUTING.md @alilibx
