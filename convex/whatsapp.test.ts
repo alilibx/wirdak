@@ -459,6 +459,9 @@ test("staging refuses an unlisted number", async () => {
     to: "+971500000002",
     body: "مرحبا",
   });
+  expect(console.error).toHaveBeenCalledWith(
+    expect.stringContaining("whatsapp_recipient_not_allowed"),
+  );
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -471,6 +474,9 @@ test("staging with no list sends to nobody", async () => {
     to: "+971500000001",
     body: "مرحبا",
   });
+  expect(console.error).toHaveBeenCalledWith(
+    expect.stringContaining("whatsapp_recipient_not_allowed"),
+  );
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -1382,6 +1388,23 @@ test("relayIncoming stays off unless this deployment is Meta's, over https", asy
   vi.stubEnv("WHATSAPP_RELAY_URL", "http://staging.example/whatsapp/relay");
   expect(await relayIncoming(relayed)).toBe(false);
   expect(mock).not.toHaveBeenCalled();
+});
+
+test("whatsappConfigured: staging also needs its recipient list, production and dev don't", () => {
+  asStaging();
+  vi.stubEnv("WIRDAK_ENV", "staging");
+  expect(whatsappConfigured()).toBe(false);
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", " , ");
+  expect(whatsappConfigured()).toBe(false);
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "+971 50 000 0001");
+  expect(whatsappConfigured()).toBe(true);
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "");
+  vi.stubEnv("WIRDAK_ENV", "prod");
+  vi.stubEnv("WHATSAPP_APP_SECRET", APP_SECRET);
+  vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "test-verify-token");
+  expect(whatsappConfigured()).toBe(true);
+  vi.stubEnv("WIRDAK_ENV", "dev");
+  expect(whatsappConfigured()).toBe(true);
 });
 
 test("whatsappConfigured: Meta secrets on production, the relay secret on staging", () => {

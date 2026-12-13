@@ -90,6 +90,8 @@ export function inboundSource(): "meta" | "relay" | null {
 
 export function whatsappConfigured(): boolean {
   if (!SEND_ENV.every((name) => env(name) !== undefined)) return false;
+  // Staging can message only listed numbers; with none, no code could be answered.
+  if (isStaging() && allowedRecipients().length === 0) return false;
   switch (inboundSource()) {
     case "meta":
       return META_ENV.every((name) => env(name) !== undefined);
@@ -455,20 +457,27 @@ export function describeMessage(payload: unknown): string {
  * set; prod logs keep to the HTTP status and Graph error code.
  */
 /**
- * `refused` means Graph answered with an error status, so nothing was sent;
+ * `refused` means nothing was sent: Graph answered with an error status, or
+ * this is staging and the number isn't in `WHATSAPP_ALLOWED_RECIPIENTS`;
  * `failed` means no answer came (or nothing could be tried), so it may have been.
  */
 type PostOutcome = "sent" | "refused" | "failed";
 
 /**
- * Staging shares production's number, so it may message only the numbers in
- * `WHATSAPP_ALLOWED_RECIPIENTS` (comma-separated, any format, compared by digits).
+ * The digits of each number in `WHATSAPP_ALLOWED_RECIPIENTS`: full
+ * international numbers in Latin digits, separated by commas. Spaces, `+` and
+ * dashes are ignored, so `+971 50 000 0001` and `971500000001` are the same.
  */
-function stagingMayMessage(digits: string): boolean {
+function allowedRecipients(): string[] {
   return (env("WHATSAPP_ALLOWED_RECIPIENTS") ?? "")
     .split(",")
     .map((entry) => entry.replace(/\D/g, ""))
-    .some((entry) => entry !== "" && entry === digits);
+    .filter((entry) => entry !== "");
+}
+
+/** Staging shares production's number, so it may message only the listed numbers. */
+function stagingMayMessage(digits: string): boolean {
+  return allowedRecipients().includes(digits);
 }
 
 async function postMessage(
