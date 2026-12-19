@@ -1031,6 +1031,41 @@ export const markNotDone = sessionMutation({
 });
 
 // ---------------------------------------------------------------------------
+// History
+
+/** The owner, and a co-organizer with Readings: the khatma's past days. */
+export const history = sessionQuery({
+  args: { inviteCode: v.string() },
+  handler: async (ctx, args): Promise<ops.HistoryItem[] | null> => {
+    const found = await organizerRota(ctx, args.inviteCode, "readings");
+    return found && ops.history(ctx, found.khatma, found.rota);
+  },
+});
+
+/** One past day, juz' by juz'; null when the history doesn't show it. */
+export const historyDay = sessionQuery({
+  args: { inviteCode: v.string(), dayId: v.id("rotaDays") },
+  handler: async (ctx, args): Promise<ops.HistoryDayView | null> => {
+    const found = await organizerRota(ctx, args.inviteCode, "readings");
+    if (!found) return null;
+    const { person, khatma, rota } = found;
+    return ops.historyDay(ctx, khatma, rota, args, { personId: person._id });
+  },
+});
+
+export const hideHistoryDay = sessionMutation({
+  args: { inviteCode: v.string(), dayId: v.id("rotaDays") },
+  handler: async (ctx, args): ReturnType<typeof ops.hideHistoryDay> => {
+    const { khatma, rota } = await requireRotaOrganizer(
+      ctx,
+      args.inviteCode,
+      "readings",
+    );
+    return ops.hideHistoryDay(ctx, khatma, rota, args);
+  },
+});
+
+// ---------------------------------------------------------------------------
 // Settings
 
 /** The owner, and a co-organizer with Settings; `access` says what else is theirs. */

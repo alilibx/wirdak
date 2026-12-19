@@ -44,6 +44,18 @@ export function lastRotaDay(
     .first();
 }
 
+/** The latest reading day: the one open now, or today's if it has closed already. */
+export async function currentDay(
+  ctx: QueryCtx,
+  khatma: Doc<"khatmas">,
+  timeZone: string,
+): Promise<Doc<"rotaDays"> | null> {
+  const last = await lastRotaDay(ctx, khatma._id);
+  if (!last) return null;
+  const isToday = last.date === localDate(Date.now(), timeZone);
+  return last.closedAt === null || isToday ? last : null;
+}
+
 /** When the reading day dated `date` ends: the next midnight in `timeZone`. */
 export function dayEnd(date: string, timeZone: string): number {
   return instantAt(addDays(date, 1), 0, timeZone);
