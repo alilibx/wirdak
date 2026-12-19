@@ -2,7 +2,6 @@ import type { TileView } from "@convex/khatmas";
 import { toWesternDigits } from "@convex/lib/digits";
 import { buttonClass } from "../components/Button";
 import { WhatsAppIcon } from "../components/WhatsAppIcon";
-import { useHideHelpButton } from "../features/help/helpUi";
 import { useHideBottomBar } from "../features/nav/bottomBarUi";
 import { Ring } from "../components/Ring";
 import { t } from "../i18n/ar";
@@ -28,8 +27,6 @@ export function CelebrationPage({
   busy,
   onContinue,
 }: Props) {
-  // The celebration fills the screen; the help button would only get in the way.
-  useHideHelpButton();
   useHideBottomBar();
   const roundText = toWesternDigits(round);
   // The round just ended, so every bead is done, whatever state the next round shows.
