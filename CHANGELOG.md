@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0](https://github.com/alilibx/wirdak/compare/v0.15.0...v0.16.0) (2026-12-19)
+
+
+### Features
+
+* **rota:** today's list on People, and past khatmas to review and remove ([#89](https://github.com/alilibx/wirdak/issues/89)) ([db8fd8d](https://github.com/alilibx/wirdak/commit/db8fd8dbd59f71c2de6bfb8542cbb4358935e870))
+
+
+### Bug Fixes
+
+* **web:** open help from Settings instead of a floating button ([#88](https://github.com/alilibx/wirdak/issues/88)) ([c62d833](https://github.com/alilibx/wirdak/commit/c62d833cf84d239726f06ee62fedce6fae3ddd0f))
+
 ## [0.15.0](https://github.com/alilibx/wirdak/compare/v0.14.0...v0.15.0) (2026-12-04)
 
 
