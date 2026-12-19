@@ -759,7 +759,20 @@ export function PeoplePanel({
         </p>
       )}
 
-      {!archived && <JoinRequests inviteCode={inviteCode} view={view} />}
+      {/* Accepting gives a juz' today as well, so it sits with the khatma where changes are made. */}
+      {!archived && !onToday && (
+        <JoinRequests inviteCode={inviteCode} view={view} />
+      )}
+      {!archived && onToday && view.requests.length > 0 && (
+        <section className="mt-4 grid gap-3 rounded-ui border-2 border-gold bg-notice p-4">
+          <p className="font-medium">
+            {t.rota.requestsWaiting(view.requests.length)}
+          </p>
+          <Button variant="ghost" onClick={() => setShowing("next")}>
+            {t.rota.requestsOpenNext}
+          </Button>
+        </section>
+      )}
 
       {/* Mounted on either khatma, even once the banner is gone, so the result is still read out.
           It says what a spread, a saved add or a «أعد الرسائل إليه» did. */}

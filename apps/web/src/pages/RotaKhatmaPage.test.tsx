@@ -1904,6 +1904,31 @@ describe("today's khatma on People", () => {
     expect(screen.getByText("+ أضف قارئاً للجزء 7")).toBeInTheDocument();
   });
 
+  it("join requests wait on the next khatma, with a way there from today's list", async () => {
+    m.people = peopleView(roster, undefined, {
+      current,
+      requests: [
+        {
+          id: "q1",
+          name: "خالد",
+          phoneMasked: "+971 50 *** 1234",
+          createdAt: 0,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/j/CODE?tab=people");
+    expect(screen.getByText(t.rota.requestsWaiting(1))).toBeInTheDocument();
+    expect(screen.queryByText(t.rota.requestsHeading)).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: t.rota.requestsOpenNext }),
+    );
+    expect(screen.getByText(t.rota.requestsHeading)).toBeInTheDocument();
+    expect(
+      within(switchGroup()).getByRole("button", { name: /القادمة/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("with no day open there's no switch, only the next khatma", () => {
     renderAt("/j/CODE?tab=people");
     expect(
@@ -2032,6 +2057,12 @@ describe("past khatmas", () => {
     expect(remove).toHaveTextContent(t.rota.historyRemoveConfirm);
     await user.click(keep as HTMLElement);
     expect(m.fns.hideHistoryDay).not.toHaveBeenCalled();
+    // Back on the day, focus is inside its sheet, not on the page behind it.
+    expect(
+      screen
+        .getByRole("dialog", { name: /الختمة 11/ })
+        .contains(document.activeElement),
+    ).toBe(true);
     await user.click(
       screen.getByRole("button", { name: t.rota.historyRemove }),
     );

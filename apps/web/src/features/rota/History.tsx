@@ -223,7 +223,11 @@ function PastDaySheet({
   // Archived meanwhile: nothing can be removed any more, so back to the day.
   if (confirming && canRemove) {
     return (
-      <Sheet title={t.rota.historyRemoveTitle(view.number)} onClose={onClose}>
+      <Sheet
+        key="confirm"
+        title={t.rota.historyRemoveTitle(view.number)}
+        onClose={onClose}
+      >
         <p className="leading-relaxed text-ink-soft">
           {t.rota.historyRemoveBody}
         </p>
@@ -253,7 +257,9 @@ function PastDaySheet({
   }
 
   return (
+    // Its own key: back from the confirmation it mounts again, so focus moves into it.
     <Sheet
+      key="day"
       title={t.rota.heading(view.number, formatIsoDate(view.date))}
       onClose={onClose}
     >

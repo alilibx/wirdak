@@ -101,8 +101,8 @@ async function historyDayDoc(
   if (!day || day.khatmaId !== khatma._id) return null;
   if (day.closedAt === null || day.hiddenAt != null) return null;
   if (day.date < (await historyFrom(ctx, rota))) return null;
-  // A day dated after today (the time zone changed since) isn't past yet.
-  if (day.date > localDate(Date.now(), rota.timeZone)) return null;
+  // Only days before today: one dated today or later (the time zone changed since) isn't past.
+  if (day.date >= localDate(Date.now(), rota.timeZone)) return null;
   const current = await currentDay(ctx, khatma, rota.timeZone);
   return current?._id === day._id ? null : day;
 }
@@ -120,7 +120,7 @@ export async function history(
   const days = await ctx.db
     .query("rotaDays")
     .withIndex("by_khatma_date", (q) =>
-      q.eq("khatmaId", khatma._id).gte("date", from).lte("date", today),
+      q.eq("khatmaId", khatma._id).gte("date", from).lt("date", today),
     )
     .order("desc")
     .collect();

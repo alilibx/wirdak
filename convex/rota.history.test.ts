@@ -330,6 +330,15 @@ test("a day dated after today (the time zone changed) isn't history yet", async 
   expect(await hide(t, s, ahead)).toEqual({ error: "not_found" });
 });
 
+test("a closed day dated today isn't history, even when a later day is open", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const todays = await day(t, s, { n: 1, date: "2027-01-15" });
+  await day(t, s, { n: 2, date: "2027-01-16", closed: false });
+  expect((await history(t, s))?.items).toEqual([]);
+  expect(await hide(t, s, todays)).toEqual({ error: "not_found" });
+});
+
 test("an already hidden day isn't listed", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);

@@ -852,6 +852,13 @@ export const ar = {
     viewToday: "اليوم",
     viewNext: "القادمة",
     viewNumber: (number: number) => `الختمة ${toWesternDigits(number)}`,
+    requestsWaiting: (n: number) =>
+      n === 1
+        ? "طلب انضمام واحد ينتظر ردّك."
+        : n === 2
+          ? "طلبا انضمام ينتظران ردّك."
+          : `${toWesternDigits(n)} ${n % 100 >= 3 && n % 100 <= 10 ? "طلبات انضمام" : "طلب انضمام"} تنتظر ردّك.`,
+    requestsOpenNext: "اعرضها في «القادمة»",
     todayBanner: (number: number, date: string, next: number) =>
       `الختمة ${toWesternDigits(number)} يوم ${date}. هذا من يقرأ كل جزء اليوم. أي تغيير تجريه هنا يبدأ من الختمة ${toWesternDigits(next)}، وقراءة اليوم تبقى كما هي.`,
     givenFor: (name: string) => `بدلاً من \u200E${name}\u200E`,
