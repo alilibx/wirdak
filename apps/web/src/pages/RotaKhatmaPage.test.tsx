@@ -2028,6 +2028,7 @@ describe("past khatmas", () => {
     });
     const [keep, remove] = within(confirm).getAllByRole("button").slice(-2);
     expect(keep).toHaveTextContent(t.rota.historyKeepIt);
+    expect(keep).toHaveFocus();
     expect(remove).toHaveTextContent(t.rota.historyRemoveConfirm);
     await user.click(keep as HTMLElement);
     expect(m.fns.hideHistoryDay).not.toHaveBeenCalled();

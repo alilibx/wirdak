@@ -130,3 +130,10 @@ test("rota limits have their own ranges", () => {
   expect(validateSetting("rotaMissStopCount", 2.5)).toBe("wrong_type");
   expect(validateSetting("rotaMissWarningTemplateOn", true)).toBeNull();
 });
+
+test("rotaHistoryDays reaches from 1 day to a year", () => {
+  expect(validateSetting("rotaHistoryDays", 0)).toBe("out_of_range");
+  expect(validateSetting("rotaHistoryDays", 1)).toBeNull();
+  expect(validateSetting("rotaHistoryDays", 365)).toBeNull();
+  expect(validateSetting("rotaHistoryDays", 366)).toBe("out_of_range");
+});

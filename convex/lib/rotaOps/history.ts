@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { addDays } from "../rota";
+import { addDays, ROTA_SIZE } from "../rota";
 import { currentDay, type RotaConfig } from "../rotaPlace";
 import { getSetting } from "../settings";
 import { localDate } from "../wakingTime";
@@ -101,6 +101,8 @@ async function historyDayDoc(
   if (!day || day.khatmaId !== khatma._id) return null;
   if (day.closedAt === null || day.hiddenAt != null) return null;
   if (day.date < (await historyFrom(ctx, rota))) return null;
+  // A day dated after today (the time zone changed since) isn't past yet.
+  if (day.date > localDate(Date.now(), rota.timeZone)) return null;
   const current = await currentDay(ctx, khatma, rota.timeZone);
   return current?._id === day._id ? null : day;
 }
@@ -112,12 +114,13 @@ export async function history(
   rota: RotaConfig,
 ): Promise<HistoryView> {
   const keepDays = await getSetting(ctx, "rotaHistoryDays");
-  const from = addDays(localDate(Date.now(), rota.timeZone), -keepDays);
+  const today = localDate(Date.now(), rota.timeZone);
+  const from = addDays(today, -keepDays);
   const current = await currentDay(ctx, khatma, rota.timeZone);
   const days = await ctx.db
     .query("rotaDays")
     .withIndex("by_khatma_date", (q) =>
-      q.eq("khatmaId", khatma._id).gte("date", from),
+      q.eq("khatmaId", khatma._id).gte("date", from).lte("date", today),
     )
     .order("desc")
     .collect();
@@ -127,16 +130,29 @@ export async function history(
   );
   const items: HistoryItem[] = [];
   for (const day of shown) {
+    const item = {
+      dayId: day._id,
+      number: day.number,
+      cycle: day.cycle,
+      date: day.date,
+    };
+    // A completed day had every juz' read: no need to count them.
+    if (day.completedAt !== null) {
+      items.push({
+        ...item,
+        completed: true,
+        doneCount: ROTA_SIZE,
+        total: ROTA_SIZE,
+      });
+      continue;
+    }
     const reads = await ctx.db
       .query("rotaReads")
       .withIndex("by_day_juz", (q) => q.eq("dayId", day._id))
       .collect();
     items.push({
-      dayId: day._id,
-      number: day.number,
-      cycle: day.cycle,
-      date: day.date,
-      completed: day.completedAt !== null,
+      ...item,
+      completed: false,
       doneCount: reads.filter((r) => r.doneAt !== null).length,
       total: reads.length,
     });

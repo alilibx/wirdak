@@ -319,6 +319,17 @@ test("removing a day hides it from the history and keeps it in the database", as
   expect(kept?.hiddenAt).toBeGreaterThanOrEqual(NOW);
 });
 
+test("a day dated after today (the time zone changed) isn't history yet", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  await day(t, s, { n: 1, date: "2027-01-14" });
+  const ahead = await day(t, s, { n: 2, date: "2027-01-16" });
+  await day(t, s, { n: 3, date: "2027-01-17", closed: false });
+  expect((await history(t, s))?.items.map((item) => item.number)).toEqual([1]);
+  expect(await historyDay(t, s, ahead)).toBeNull();
+  expect(await hide(t, s, ahead)).toEqual({ error: "not_found" });
+});
+
 test("an already hidden day isn't listed", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);

@@ -236,7 +236,7 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
   rotaNewLayoutOn: { kind: "bool", group: "rota" },
   rotaLeftoverBoxOn: { kind: "bool", group: "rota" },
   rotaDatedJuzTemplateOn: { kind: "bool", group: "rota" },
-  rotaHistoryDays: { kind: "int", min: 1, max: 180, group: "rota" },
+  rotaHistoryDays: { kind: "int", min: 1, max: 365, group: "rota" },
 };
 
 export type SettingError =

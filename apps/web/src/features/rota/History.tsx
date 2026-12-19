@@ -2,7 +2,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { toWesternDigits } from "@convex/lib/digits";
 import type { HistoryDayView } from "@convex/lib/rotaOps";
 import { useMutation, useQuery } from "convex/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, buttonClass } from "../../components/Button";
 import { Sheet } from "../../components/Sheet";
 import { t } from "../../i18n/ar";
@@ -28,10 +28,12 @@ export function HistoryButton({
   canRemove: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button
         type="button"
+        ref={opener}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         className={buttonClass(
@@ -60,7 +62,11 @@ export function HistoryButton({
         <HistorySheet
           inviteCode={inviteCode}
           canRemove={canRemove}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            // After a day's sheet the sheet's own opener is gone: focus goes back to this button.
+            requestAnimationFrame(() => opener.current?.focus());
+          }}
         />
       )}
     </>
@@ -214,14 +220,20 @@ function PastDaySheet({
     );
   }
 
-  if (confirming) {
+  // Archived meanwhile: nothing can be removed any more, so back to the day.
+  if (confirming && canRemove) {
     return (
       <Sheet title={t.rota.historyRemoveTitle(view.number)} onClose={onClose}>
         <p className="leading-relaxed text-ink-soft">
           {t.rota.historyRemoveBody}
         </p>
         <div className="mt-5 grid gap-3">
-          <Button disabled={busy} onClick={() => setConfirming(false)}>
+          {/* Focused first, so Enter keeps the day and focus stays in the sheet. */}
+          <Button
+            autoFocus
+            disabled={busy}
+            onClick={() => setConfirming(false)}
+          >
             {t.rota.historyKeepIt}
           </Button>
           <button
