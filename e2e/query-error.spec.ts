@@ -58,8 +58,8 @@ async function failFirstResult(page: Page, udfPath: RegExp): Promise<void> {
 }
 
 // A query that fails once (a timeout on a slow or busy backend) no longer replaces the whole app
-// with the crash screen: the page says it is trying again, the help button stays, and the page
-// loads on the next try. `sessions:me` is shared by the home page and the bottom bar.
+// with the crash screen: the page says it is trying again, and the page loads on the next try.
+// `sessions:me` is shared by the home page and the bottom bar.
 test("a query that fails once retries inside the page instead of crashing the app", async ({
   page,
 }) => {
@@ -71,7 +71,6 @@ test("a query that fails once retries inside the page instead of crashing the ap
     page.getByRole("heading", { name: t.retry.title }),
   ).toBeVisible();
   await expect(page.getByText(t.retry.retrying)).toBeVisible();
-  await expect(page.getByRole("button", { name: t.help.open })).toBeVisible();
 
   await expect(
     page.getByRole("link", { name: t.home.startNewPlain }),

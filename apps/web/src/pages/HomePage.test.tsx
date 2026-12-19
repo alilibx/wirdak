@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   token: undefined as string | undefined,
   stored: null as string | null,
   clear: vi.fn(),
+  openSheet: vi.fn(),
 }));
 
 vi.mock("../lib/session", () => ({
@@ -27,6 +28,10 @@ vi.mock("convex/react", async () => {
     },
   };
 });
+
+vi.mock("../features/help/helpUi", () => ({
+  useHelpUi: () => ({ openSheet: m.openSheet }),
+}));
 
 // The reply card has its own tests (features/help).
 vi.mock("../features/help/HelpReplyCard", () => ({
@@ -235,32 +240,28 @@ describe("HomePage", () => {
       expect(screen.queryByText(t.home.archived)).toBeNull();
     });
 
-    it("only archived khatmas: still the empty state and the plain create button", () => {
+    it("only archived khatmas: still the empty state", () => {
       m.mine = [card({ archived: true })];
       renderHome();
       expect(screen.getByText(/لا توجد ختمات بعد/)).toBeInTheDocument();
-      expect(
-        screen.getByRole("link", { name: "ابدأ ختمة جديدة" }),
-      ).toBeInTheDocument();
       expect(archivedSection()).toBeInTheDocument();
     });
   });
 
-  it("links to create, and leaves settings to the bottom bar", () => {
+  it("signed in: leaves create, settings, and help to the bottom bar", () => {
     m.mine = [card()];
     renderHome();
-    expect(
-      screen.getByRole("link", { name: "＋ ابدأ ختمة جديدة" }),
-    ).toHaveAttribute("href", "/new");
+    expect(screen.queryByRole("link", { name: /ابدأ ختمة جديدة/ })).toBeNull();
     expect(screen.queryByRole("link", { name: "إعداداتي" })).toBeNull();
+    expect(screen.queryByRole("button", { name: t.help.open })).toBeNull();
   });
 
-  it("signed in with no khatmas: a kind empty state plus the create button", () => {
+  it("signed in with no khatmas: a kind empty state that points to the bar's create", () => {
     renderHome();
-    expect(screen.getByText(/لا توجد ختمات بعد/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "ابدأ ختمة جديدة" }),
-    ).toHaveAttribute("href", "/new");
+    expect(screen.getByText(/لا توجد ختمات بعد/)).toHaveTextContent(
+      `«${t.nav.create}»`,
+    );
+    expect(screen.queryByRole("link", { name: /ابدأ ختمة جديدة/ })).toBeNull();
   });
 
   it("signed out: a short explanation and the create button, no settings", () => {
@@ -274,6 +275,15 @@ describe("HomePage", () => {
     ).toHaveAttribute("href", "/new");
     expect(screen.queryByRole("link", { name: "إعداداتي" })).toBeNull();
     expect(screen.queryByText(/السلام عليكم، /)).toBeNull();
+  });
+
+  it("signed out: opens the help sheet, with no screenshot", async () => {
+    m.token = undefined;
+    m.me = null;
+    m.mine = [];
+    renderHome();
+    await userEvent.click(screen.getByRole("button", { name: t.help.open }));
+    expect(m.openSheet).toHaveBeenCalledWith();
   });
 
   it("clears a stored token the server no longer knows, and shows signed out", () => {

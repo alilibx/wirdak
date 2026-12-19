@@ -11,6 +11,7 @@ const m = vi.hoisted(() => ({
   list: undefined as unknown,
   token: undefined as string | undefined,
   clear: vi.fn(),
+  openSheet: vi.fn(),
   stored: null as string | null,
   stats: null as unknown,
   savedPeople: [] as unknown,
@@ -46,6 +47,9 @@ vi.mock("../components/InstallStepsSheet", () => ({
   ),
 }));
 
+vi.mock("../features/help/helpUi", () => ({
+  useHelpUi: () => ({ openSheet: m.openSheet }),
+}));
 vi.mock("../lib/session", () => ({
   useSessionToken: () => m.token,
   getSessionToken: () => m.stored,
@@ -207,6 +211,26 @@ describe("SettingsPage", () => {
       screen.getByRole("link", { name: "الصفحة الرئيسية" }),
     ).toHaveAttribute("href", "/");
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it.each([
+    ["signed in", false],
+    ["signed out", true],
+  ])("%s: opens the help sheet, with no screenshot", async (_, signedOut) => {
+    if (signedOut) {
+      m.token = undefined;
+      m.me = null;
+      m.list = [];
+    }
+    m.openSheet.mockReset();
+    renderPage();
+    expect(
+      screen.getByRole("heading", { name: t.settings.helpHeading }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: t.settings.helpButton }),
+    );
+    expect(m.openSheet).toHaveBeenCalledWith();
   });
 
   it("signed out too: picks dark, and it applies at once", async () => {

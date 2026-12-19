@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 import { Button, buttonClass } from "../components/Button";
 import { HelpReplyCard } from "../features/help/HelpReplyCard";
+import { useHelpUi } from "../features/help/helpUi";
 import { pendingResumePath } from "../features/verify/progress";
 import { useSignInSheet } from "../features/verify/useSignInSheet";
 import { t } from "../i18n/ar";
@@ -61,6 +62,7 @@ function HomeContent({
   mine: Mine;
   onSignIn: () => void;
 }) {
+  const { openSheet } = useHelpUi();
   const active = mine.filter((khatma) => !khatma.archived);
   const archived = mine.filter((khatma) => khatma.archived);
   return (
@@ -78,7 +80,7 @@ function HomeContent({
           </h1>
           <h2 className="mb-3 text-ink-soft">{t.pages.home}</h2>
           {active.length === 0 ? (
-            <p className="mb-5 rounded-ui border border-line bg-card p-4 leading-relaxed">
+            <p className="rounded-ui border border-line bg-card p-4 leading-relaxed">
               {t.home.empty}
             </p>
           ) : (
@@ -90,19 +92,6 @@ function HomeContent({
               ))}
             </ul>
           )}
-          <div className="mt-5">
-            <Link
-              to="/new"
-              className={buttonClass(
-                active.length === 0 ? "primary" : "ghost",
-                active.length === 0
-                  ? ""
-                  : "border-dashed font-semibold text-green",
-              )}
-            >
-              {active.length === 0 ? t.home.startNewPlain : t.home.startNew}
-            </Link>
-          </div>
           {archived.length > 0 && (
             <details className="mt-8">
               <summary className="flex min-h-14 cursor-pointer items-center gap-2 text-xl font-semibold text-ink-soft">
@@ -135,6 +124,14 @@ function HomeContent({
               {t.signIn.button}
             </Button>
           </div>
+          {/* Signed out there is no bottom bar to reach Settings, so help is offered here too. */}
+          <button
+            type="button"
+            onClick={() => openSheet()}
+            className="mt-4 inline-flex min-h-11 items-center font-medium text-green underline underline-offset-4"
+          >
+            {t.help.open}
+          </button>
         </>
       )}
     </main>

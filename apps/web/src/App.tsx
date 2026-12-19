@@ -1,7 +1,6 @@
 import { Route, Routes, useLocation } from "react-router";
 import { HandoffGate } from "./features/handoff/HandoffGate";
 import { useHandoffManifest } from "./features/handoff/useHandoffManifest";
-import { HelpButton } from "./features/help/HelpButton";
 import { HelpProvider } from "./features/help/helpUi";
 import { useClaimVisitorHelp } from "./features/help/useClaimVisitorHelp";
 import { BottomBarProvider } from "./features/nav/bottomBarUi";
@@ -45,7 +44,6 @@ export function App() {
             <AnalyticsIdentity />
           </RetryBoundary>
           <OpenInBrowser />
-          <HelpButton />
           <HelpDeepLink />
           <RetryBoundary resetKey={pathname}>
             <Routes>

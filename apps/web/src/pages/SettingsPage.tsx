@@ -9,6 +9,7 @@ import { Sheet } from "../components/Sheet";
 import { SwitchRow } from "../components/SwitchRow";
 import { t } from "../i18n/ar";
 import { errorCode } from "../lib/errors";
+import { useHelpUi } from "../features/help/helpUi";
 import { ErrorLine } from "../features/rota/ErrorLine";
 import { useRotaCall } from "../features/rota/useRotaCall";
 import { useSignInSheet } from "../features/verify/useSignInSheet";
@@ -100,7 +101,26 @@ function SettingsContent({
         />
       )}
       <ThemeSection />
+      <HelpSection />
     </main>
+  );
+}
+
+/** The way to ask for help, signed in or out. There is no screenshot from here: it would show this page. */
+function HelpSection() {
+  const { openSheet } = useHelpUi();
+  return (
+    <section aria-labelledby="help-heading">
+      <h2 id="help-heading" className={headingClass}>
+        {t.settings.helpHeading}
+      </h2>
+      <p className="leading-relaxed text-ink-soft">{t.settings.helpHint}</p>
+      <div className="mt-3">
+        <Button variant="ghost" onClick={() => openSheet()}>
+          {t.settings.helpButton}
+        </Button>
+      </div>
+    </section>
   );
 }
 
