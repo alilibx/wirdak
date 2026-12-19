@@ -2,7 +2,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { toWesternDigits } from "@convex/lib/digits";
 import type { PeopleView as View } from "@convex/lib/rotaOps";
 import { useMutation, useQuery } from "convex/react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button } from "../../components/Button";
 import { Sheet } from "../../components/Sheet";
 import { t } from "../../i18n/ar";
@@ -564,16 +564,20 @@ function ShowingSwitch({
   showing,
   today,
   next,
+  nextButton,
   onChange,
 }: {
   showing: Showing;
   today: number;
   next: number;
+  /** The «القادمة» option, for focus to land on when something else switches to it. */
+  nextButton: RefObject<HTMLButtonElement | null>;
   onChange: (showing: Showing) => void;
 }) {
   const option = (value: Showing, label: string, number: number) => (
     <button
       type="button"
+      ref={value === "next" ? nextButton : undefined}
       aria-pressed={showing === value}
       onClick={() => onChange(value)}
       className="min-h-14 flex-1 rounded-ui border-2 border-line bg-card px-3 py-1.5 font-semibold text-ink-soft aria-pressed:border-green aria-pressed:bg-chosen aria-pressed:text-green-deep"
@@ -706,6 +710,7 @@ export function PeoplePanel({
   const [open, setOpen] = useState<Open | null>(null);
   const [statusText, setStatusText] = useState<string | null>(null);
   const [showing, setShowing] = useState<Showing>("today");
+  const nextButton = useRef<HTMLButtonElement>(null);
   // An archived khatma refuses a new join link, and has no use for one.
   useEnsureJoinLink(inviteCode, archived ? undefined : view?.joinLink);
 
@@ -738,6 +743,7 @@ export function PeoplePanel({
             showing={showing}
             today={current.number}
             next={view.target.number}
+            nextButton={nextButton}
             onChange={setShowing}
           />
         </div>
@@ -768,7 +774,14 @@ export function PeoplePanel({
           <p className="font-medium">
             {t.rota.requestsWaiting(view.requests.length)}
           </p>
-          <Button variant="ghost" onClick={() => setShowing("next")}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setShowing("next");
+              // This button goes with today's list: focus moves to the option it chose.
+              requestAnimationFrame(() => nextButton.current?.focus());
+            }}
+          >
             {t.rota.requestsOpenNext}
           </Button>
         </section>

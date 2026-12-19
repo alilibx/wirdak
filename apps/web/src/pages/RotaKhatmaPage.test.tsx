@@ -1924,9 +1924,11 @@ describe("today's khatma on People", () => {
       screen.getByRole("button", { name: t.rota.requestsOpenNext }),
     );
     expect(screen.getByText(t.rota.requestsHeading)).toBeInTheDocument();
-    expect(
-      within(switchGroup()).getByRole("button", { name: /القادمة/ }),
-    ).toHaveAttribute("aria-pressed", "true");
+    const nextOption = within(switchGroup()).getByRole("button", {
+      name: /القادمة/,
+    });
+    expect(nextOption).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(nextOption).toHaveFocus());
   });
 
   it("with no day open there's no switch, only the next khatma", () => {

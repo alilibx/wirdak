@@ -858,7 +858,7 @@ export const ar = {
         : n === 2
           ? "طلبا انضمام ينتظران ردّك."
           : `${toWesternDigits(n)} ${n % 100 >= 3 && n % 100 <= 10 ? "طلبات انضمام" : "طلب انضمام"} تنتظر ردّك.`,
-    requestsOpenNext: "اعرضها في «القادمة»",
+    requestsOpenNext: "عرض طلبات الانضمام في «القادمة»",
     todayBanner: (number: number, date: string, next: number) =>
       `الختمة ${toWesternDigits(number)} يوم ${date}. هذا من يقرأ كل جزء اليوم. أي تغيير تجريه هنا يبدأ من الختمة ${toWesternDigits(next)}، وقراءة اليوم تبقى كما هي.`,
     givenFor: (name: string) => `بدلاً من \u200E${name}\u200E`,
