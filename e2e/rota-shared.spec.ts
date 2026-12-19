@@ -93,6 +93,9 @@ test("rota: an organizer shares a juz' once all 30 have a reader", async ({
   await page.getByRole("tab", { name: t.rota.tabs.people }).click();
   const rows = page.locator("ol > li");
   await expect(rows).toHaveCount(30);
+  // With today's khatma open, the tab starts on it: readers are added on the next one.
+  const next = page.getByRole("button", { name: new RegExp(t.rota.viewNext) });
+  if (await next.isVisible()) await next.click();
   const openRows = page.getByRole("button", { name: /\+ أضف قارئاً للجزء/ });
   await expect(openRows).toHaveCount(3);
   for (const name of LATE_PEOPLE) {

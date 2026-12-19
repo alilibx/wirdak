@@ -46,14 +46,17 @@ function PersonSheet({
   juz,
   viewerIsOwner,
   canShare,
+  todayJuz,
   onClose,
   onResumed,
 }: {
   inviteCode: string;
   view: View;
   person: Person;
-  /** The row that was pressed. */
+  /** The row that was pressed: one of their ajza' of the next khatma. */
   juz: number;
+  /** Opened from today's list: the juz' they read today, which no change here touches. */
+  todayJuz?: number;
   viewerIsOwner: boolean;
   /** A second reader may be added to a juz' now. */
   canShare: boolean;
@@ -180,6 +183,11 @@ function PersonSheet({
 
   return (
     <Sheet title={name} onClose={onClose}>
+      {todayJuz !== undefined && (
+        <p className="mb-3 rounded-ui border-2 border-gold bg-notice p-3 leading-relaxed">
+          {t.rota.fromToday(todayJuz, view.target.number, person.juz)}
+        </p>
+      )}
       <p className="text-ink-soft">{t.rota.juzOf(person.juz)}</p>
 
       {canMove && others.length > 0 && (
@@ -540,11 +548,148 @@ function EmptyRowSheet({
 /** The open sheet: the add form of an empty row, or a person (by id, so it follows the live list). */
 type Open =
   | { kind: "add"; juz: number }
-  | { kind: "person"; juz: number; participantId: Id<"rotaParticipants"> };
+  | {
+      kind: "person";
+      juz: number;
+      participantId: Id<"rotaParticipants">;
+      /** Pressed in today's list, on the juz' they read today. */
+      todayJuz?: number;
+    };
+
+/** Which khatma the People screen shows: today's, or the next one, where changes start. */
+type Showing = "today" | "next";
+
+/** The switch between today's khatma and the next one, each with its number. */
+function ShowingSwitch({
+  showing,
+  today,
+  next,
+  onChange,
+}: {
+  showing: Showing;
+  today: number;
+  next: number;
+  onChange: (showing: Showing) => void;
+}) {
+  const option = (value: Showing, label: string, number: number) => (
+    <button
+      type="button"
+      aria-pressed={showing === value}
+      onClick={() => onChange(value)}
+      className="min-h-14 flex-1 rounded-ui border-2 border-line bg-card px-3 py-1.5 font-semibold text-ink-soft aria-pressed:border-green aria-pressed:bg-chosen aria-pressed:text-green-deep"
+    >
+      <span className="block">{label}</span>
+      <span className="block text-base font-normal">
+        {t.rota.viewNumber(number)}
+      </span>
+    </button>
+  );
+  return (
+    <div role="group" aria-label={t.rota.peopleViews} className="flex gap-2">
+      {option("today", t.rota.viewToday, today)}
+      {option("next", t.rota.viewNext, next)}
+    </div>
+  );
+}
 
 /**
- * The organizer's People screen: the 30 ajza' of the next khatma and who reads each. Once the
- * khatma is archived it is only a list: nothing to press, add or send.
+ * Today's khatma: who reads each juz' today, after any juz' given to someone else. Pressing a
+ * reader opens their sheet, whose changes start from the next khatma; today stays as it is. An
+ * empty juz' isn't pressed here: its number moves on by tomorrow, so adding is on «القادمة».
+ */
+function TodayList({
+  view,
+  current,
+  archived,
+  onPress,
+}: {
+  view: View;
+  current: NonNullable<View["current"]>;
+  archived: boolean;
+  onPress: (person: Person, todayJuz: number) => void;
+}) {
+  const look = (held: boolean) =>
+    `flex min-h-14 min-w-[12rem] flex-1 items-center gap-3 rounded-ui border-2 px-4 py-2 text-start ${
+      held
+        ? "border-line bg-card"
+        : "border-dashed border-dash bg-transparent text-ink-soft"
+    }`;
+  return (
+    <ol className="mt-4 grid gap-2">
+      {current.rows.map((row) => {
+        const number = (
+          <span className="w-7 shrink-0 text-center font-semibold text-green-deep">
+            {toWesternDigits(row.juz)}
+          </span>
+        );
+        const readers = [row.reader, row.partner].filter(
+          (reader) => reader !== null,
+        );
+        if (readers.length === 0) {
+          return (
+            <li key={row.juz}>
+              <div className={look(false)}>
+                {number}
+                <span>{t.rota.noReader}</span>
+              </div>
+            </li>
+          );
+        }
+        return (
+          <li key={row.juz} className="grid gap-1.5">
+            {readers.map((reader) => {
+              const other = reader === row.reader ? row.partner : row.reader;
+              const person = view.participants.find((p) => p.id === reader.id);
+              const content = (
+                <>
+                  {number}
+                  <span className="min-w-0">
+                    <span className="block font-medium">
+                      {reader.isMe ? t.rota.me : reader.name}
+                    </span>
+                    {reader === row.reader && row.holder && (
+                      <span className="block text-base text-ink-soft">
+                        {t.rota.givenFor(
+                          row.holder.isMe ? t.rota.me : row.holder.name,
+                        )}
+                      </span>
+                    )}
+                    {other && (
+                      <span className="block text-base text-ink-soft">
+                        {t.rota.sharesWith(other.isMe ? t.rota.me : other.name)}
+                      </span>
+                    )}
+                  </span>
+                </>
+              );
+              // Someone with no juz' in the next khatma has nothing there to change.
+              return !archived && person && person.juz.length > 0 ? (
+                <button
+                  key={reader.id}
+                  type="button"
+                  onClick={() => onPress(person, row.juz)}
+                  className={look(true)}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div key={reader.id} className={look(true)}>
+                  {content}
+                </div>
+              );
+            })}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * The organizer's People screen. While today's khatma is open it starts on today's list, and a
+ * switch moves to the next khatma: its 30 ajza' and who reads each, where every change is made.
+ * Before the first khatma and between days only the next one shows. Once the khatma is archived
+ * it is only a list: nothing to press, add or send.
  */
 export function PeoplePanel({
   inviteCode,
@@ -560,6 +705,7 @@ export function PeoplePanel({
   const view = useQuery(backend.people, backend.scope);
   const [open, setOpen] = useState<Open | null>(null);
   const [statusText, setStatusText] = useState<string | null>(null);
+  const [showing, setShowing] = useState<Showing>("today");
   // An archived khatma refuses a new join link, and has no use for one.
   useEnsureJoinLink(inviteCode, archived ? undefined : view?.joinLink);
 
@@ -580,158 +726,207 @@ export function PeoplePanel({
       ? view.participants.find((p) => p.id === open.participantId)
       : undefined;
 
+  // Missing from a backend older than this page: the next khatma only, as before.
+  const current = view.current ?? null;
+  const onToday = current !== null && showing === "today";
+
   return (
     <div className="mt-4">
-      <p className="rounded-ui border-2 border-line bg-card p-4 leading-relaxed">
-        {view.target.isFirst
-          ? t.rota.firstBanner(date)
-          : t.rota.nextBanner(view.target.number, date)}
-      </p>
-
-      {!archived && <JoinRequests inviteCode={inviteCode} view={view} />}
-
-      {/* Above the 30 rows, so the organizer sees what is left without scrolling. An admin
-          can turn the box off; the open rows still invite an add. */}
-      {!archived && view.leftoverBox && view.freeJuz.length > 0 && (
-        <section className="mt-4 grid gap-3 rounded-ui border-2 border-gold bg-notice p-4">
-          <p className="font-medium">{t.rota.leftover(view.freeJuz)}</p>
-          <SpreadFreeJuz
-            inviteCode={inviteCode}
-            view={view}
-            onStart={() => setStatusText(null)}
-            onSpread={setStatusText}
-          />
-          <PickSavedButton
-            inviteCode={inviteCode}
-            onStart={() => setStatusText(null)}
-            onAddedMany={setStatusText}
-          />
-        </section>
-      )}
-      {/* Every juz' has a reader: saved people still come in, each sharing a juz'. */}
-      {!archived && view.freeJuz.length === 0 && view.sharing.open && (
-        <div className="mt-4 empty:hidden">
-          <PickSavedButton
-            inviteCode={inviteCode}
-            onStart={() => setStatusText(null)}
-            onAddedMany={setStatusText}
+      {current && (
+        <div className="mb-4">
+          <ShowingSwitch
+            showing={showing}
+            today={current.number}
+            next={view.target.number}
+            onChange={setShowing}
           />
         </div>
       )}
-      {/* Mounted even once the banner is gone, so the result is still read out. It says what a
-          spread, a saved add or a «أعد الرسائل إليه» did. */}
-      <p role="status" className="mt-3 font-medium text-green empty:hidden">
-        {statusText}
-      </p>
 
-      {view.sharing.shared > 0 && (
-        <p className="mt-4 font-medium">
-          {t.rota.sharedCount(view.sharing.readers, view.sharing.shared)}
+      {onToday ? (
+        <p className="rounded-ui border-2 border-line bg-card p-4 leading-relaxed">
+          {t.rota.todayBanner(
+            current.number,
+            formatIsoDate(current.date),
+            view.target.number,
+          )}
+        </p>
+      ) : (
+        <p className="rounded-ui border-2 border-line bg-card p-4 leading-relaxed">
+          {view.target.isFirst
+            ? t.rota.firstBanner(date)
+            : t.rota.nextBanner(view.target.number, date)}
         </p>
       )}
 
-      <ol className="mt-4 grid gap-2">
-        {view.rows.map((row) => {
-          const readers = [row.participant, row.partner].filter(
-            (reader): reader is Reader => reader !== null,
-          );
-          const look = (held: boolean) =>
-            `flex min-h-14 min-w-[12rem] flex-1 items-center gap-3 rounded-ui border-2 px-4 py-2 text-start ${
-              held
-                ? "border-line bg-card"
-                : "border-dashed border-dash bg-transparent text-ink-soft"
-            }`;
-          const number = (
-            <span className="w-7 shrink-0 text-center font-semibold text-green-deep">
-              {toWesternDigits(row.juz)}
-            </span>
-          );
-          /** One line of the row: a reader of it, or its add button when it has none. */
-          const line = (
-            key: string,
-            content: ReactNode,
-            onPress: () => void,
-            held: boolean,
-            chip: ReactNode = null,
-          ) => (
-            <div key={key} className="flex flex-wrap items-center gap-2">
-              {archived ? (
-                <div className={look(held)}>{content}</div>
-              ) : (
-                <button type="button" onClick={onPress} className={look(held)}>
-                  {content}
-                </button>
-              )}
-              {chip}
-            </div>
-          );
-          if (readers.length === 0) {
-            return (
-              <li key={row.juz} className="grid gap-1.5">
-                {line(
-                  "add",
-                  <>
-                    {number}
-                    <span className="font-medium text-green">
-                      {archived ? t.rota.noReader : t.rota.addReader(row.juz)}
-                    </span>
-                  </>,
-                  () => setOpen({ kind: "add", juz: row.juz }),
-                  false,
-                )}
-              </li>
-            );
+      {!archived && <JoinRequests inviteCode={inviteCode} view={view} />}
+
+      {onToday ? (
+        <TodayList
+          view={view}
+          current={current}
+          archived={archived}
+          onPress={(pressed, todayJuz) =>
+            setOpen({
+              kind: "person",
+              juz: pressed.juz[0]!,
+              participantId: pressed.id,
+              todayJuz,
+            })
           }
-          return (
-            // A shared juz' has a line for each of its two readers.
-            <li key={row.juz} className="grid gap-1.5">
-              {readers.map((reader) => {
-                // The second juz' someone holds says so, so one person's rows read as a pair.
-                const second = seen.has(reader.id);
-                seen.add(reader.id);
-                return line(
-                  reader.id,
-                  <>
-                    {number}
-                    <span className="min-w-0">
-                      <span className="block font-medium">
-                        {reader.isMe ? t.rota.me : reader.name}
-                        {reader.isCoOrganizer && (
-                          <span className="ms-2 inline-block rounded-full bg-paper-2 px-2.5 py-0.5 text-base font-semibold text-green-deep">
-                            {t.organizer.coOrganizerBadge}
+        />
+      ) : (
+        <>
+          {/* Above the 30 rows, so the organizer sees what is left without scrolling. An admin
+          can turn the box off; the open rows still invite an add. */}
+          {!archived && view.leftoverBox && view.freeJuz.length > 0 && (
+            <section className="mt-4 grid gap-3 rounded-ui border-2 border-gold bg-notice p-4">
+              <p className="font-medium">{t.rota.leftover(view.freeJuz)}</p>
+              <SpreadFreeJuz
+                inviteCode={inviteCode}
+                view={view}
+                onStart={() => setStatusText(null)}
+                onSpread={setStatusText}
+              />
+              <PickSavedButton
+                inviteCode={inviteCode}
+                onStart={() => setStatusText(null)}
+                onAddedMany={setStatusText}
+              />
+            </section>
+          )}
+          {/* Every juz' has a reader: saved people still come in, each sharing a juz'. */}
+          {!archived && view.freeJuz.length === 0 && view.sharing.open && (
+            <div className="mt-4 empty:hidden">
+              <PickSavedButton
+                inviteCode={inviteCode}
+                onStart={() => setStatusText(null)}
+                onAddedMany={setStatusText}
+              />
+            </div>
+          )}
+          {/* Mounted even once the banner is gone, so the result is still read out. It says what a
+          spread, a saved add or a «أعد الرسائل إليه» did. */}
+          <p role="status" className="mt-3 font-medium text-green empty:hidden">
+            {statusText}
+          </p>
+
+          {view.sharing.shared > 0 && (
+            <p className="mt-4 font-medium">
+              {t.rota.sharedCount(view.sharing.readers, view.sharing.shared)}
+            </p>
+          )}
+
+          <ol className="mt-4 grid gap-2">
+            {view.rows.map((row) => {
+              const readers = [row.participant, row.partner].filter(
+                (reader): reader is Reader => reader !== null,
+              );
+              const look = (held: boolean) =>
+                `flex min-h-14 min-w-[12rem] flex-1 items-center gap-3 rounded-ui border-2 px-4 py-2 text-start ${
+                  held
+                    ? "border-line bg-card"
+                    : "border-dashed border-dash bg-transparent text-ink-soft"
+                }`;
+              const number = (
+                <span className="w-7 shrink-0 text-center font-semibold text-green-deep">
+                  {toWesternDigits(row.juz)}
+                </span>
+              );
+              /** One line of the row: a reader of it, or its add button when it has none. */
+              const line = (
+                key: string,
+                content: ReactNode,
+                onPress: () => void,
+                held: boolean,
+                chip: ReactNode = null,
+              ) => (
+                <div key={key} className="flex flex-wrap items-center gap-2">
+                  {archived ? (
+                    <div className={look(held)}>{content}</div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onPress}
+                      className={look(held)}
+                    >
+                      {content}
+                    </button>
+                  )}
+                  {chip}
+                </div>
+              );
+              if (readers.length === 0) {
+                return (
+                  <li key={row.juz} className="grid gap-1.5">
+                    {line(
+                      "add",
+                      <>
+                        {number}
+                        <span className="font-medium text-green">
+                          {archived
+                            ? t.rota.noReader
+                            : t.rota.addReader(row.juz)}
+                        </span>
+                      </>,
+                      () => setOpen({ kind: "add", juz: row.juz }),
+                      false,
+                    )}
+                  </li>
+                );
+              }
+              return (
+                // A shared juz' has a line for each of its two readers.
+                <li key={row.juz} className="grid gap-1.5">
+                  {readers.map((reader) => {
+                    // The second juz' someone holds says so, so one person's rows read as a pair.
+                    const second = seen.has(reader.id);
+                    seen.add(reader.id);
+                    return line(
+                      reader.id,
+                      <>
+                        {number}
+                        <span className="min-w-0">
+                          <span className="block font-medium">
+                            {reader.isMe ? t.rota.me : reader.name}
+                            {reader.isCoOrganizer && (
+                              <span className="ms-2 inline-block rounded-full bg-paper-2 px-2.5 py-0.5 text-base font-semibold text-green-deep">
+                                {t.organizer.coOrganizerBadge}
+                              </span>
+                            )}
+                          </span>
+                          <PersonPhone phone={reader.phone} />
+                        </span>
+                        {second && (
+                          <span className="ms-auto rounded-full bg-saffron-soft px-3 py-0.5 text-base font-semibold text-saffron-ink">
+                            {t.rota.secondJuz}
                           </span>
                         )}
-                      </span>
-                      <PersonPhone phone={reader.phone} />
-                    </span>
-                    {second && (
-                      <span className="ms-auto rounded-full bg-saffron-soft px-3 py-0.5 text-base font-semibold text-saffron-ink">
-                        {t.rota.secondJuz}
-                      </span>
-                    )}
-                  </>,
-                  () =>
-                    setOpen({
-                      kind: "person",
-                      juz: row.juz,
-                      participantId: reader.id,
-                    }),
-                  true,
-                  !archived && !second && (
-                    <JoinChip
-                      person={reader}
-                      isMe={reader.isMe}
-                      title={view.title}
-                      daysKind={view.daysKind}
-                      joinLink={view.joinLink}
-                    />
-                  ),
-                );
-              })}
-            </li>
-          );
-        })}
-      </ol>
+                      </>,
+                      () =>
+                        setOpen({
+                          kind: "person",
+                          juz: row.juz,
+                          participantId: reader.id,
+                        }),
+                      true,
+                      !archived && !second && (
+                        <JoinChip
+                          person={reader}
+                          isMe={reader.isMe}
+                          title={view.title}
+                          daysKind={view.daysKind}
+                          joinLink={view.joinLink}
+                        />
+                      ),
+                    );
+                  })}
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
 
       {!archived && (
         <div className="mt-5">
@@ -759,6 +954,7 @@ export function PeoplePanel({
           juz={open.juz}
           viewerIsOwner={viewerIsOwner}
           canShare={view.sharing.open && !archived}
+          todayJuz={open.todayJuz}
           onClose={() => setOpen(null)}
           onResumed={setStatusText}
         />

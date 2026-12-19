@@ -19,6 +19,9 @@ export type HistoryItem = {
   total: number;
 };
 
+/** «الختمات السابقة»: the past days, and how many days back the list reaches. */
+export type HistoryView = { keepDays: number; items: HistoryItem[] };
+
 /** Who read a juz' of a started day. */
 export type DayReader = {
   id: Id<"rotaParticipants">;
@@ -107,8 +110,9 @@ export async function history(
   ctx: QueryCtx,
   khatma: Doc<"khatmas">,
   rota: RotaConfig,
-): Promise<HistoryItem[]> {
-  const from = await historyFrom(ctx, rota);
+): Promise<HistoryView> {
+  const keepDays = await getSetting(ctx, "rotaHistoryDays");
+  const from = addDays(localDate(Date.now(), rota.timeZone), -keepDays);
   const current = await currentDay(ctx, khatma, rota.timeZone);
   const days = await ctx.db
     .query("rotaDays")
@@ -137,7 +141,7 @@ export async function history(
       total: reads.length,
     });
   }
-  return items;
+  return { keepDays, items };
 }
 
 /** One past day of the khatma, or null when the history doesn't show it. */

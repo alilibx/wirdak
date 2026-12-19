@@ -239,10 +239,15 @@ test("a juz' given to someone else today names its reader and its holder", async
 test("history lists closed days newest first, with what was read", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);
-  await day(t, s, { n: 1, date: "2027-01-12", completed: true, done: range(30) });
+  await day(t, s, {
+    n: 1,
+    date: "2027-01-12",
+    completed: true,
+    done: range(30),
+  });
   await day(t, s, { n: 2, date: "2027-01-13", done: [1, 2, 3] });
   await day(t, s, { n: 3, date: "2027-01-14", closed: false });
-  const list = await history(t, s);
+  const list = (await history(t, s))?.items;
   // An open day is still today's; it isn't history yet.
   expect(list?.map((item) => item.number)).toEqual([2, 1]);
   expect(list?.[0]).toMatchObject({
@@ -259,7 +264,7 @@ test("today's closed day stays on Today, not in the history", async () => {
   const s = await setup(t);
   await day(t, s, { n: 1, date: "2027-01-14" });
   const today = await day(t, s, { n: 2, date: "2027-01-15" });
-  expect((await history(t, s))?.map((item) => item.number)).toEqual([1]);
+  expect((await history(t, s))?.items.map((item) => item.number)).toEqual([1]);
   expect(await historyDay(t, s, today)).toBeNull();
   expect(await hide(t, s, today)).toEqual({ error: "not_found" });
 });
@@ -271,7 +276,9 @@ test("days older than rotaHistoryDays drop off the history", async () => {
   const old = await day(t, s, { n: 1, date: "2027-01-11" });
   await day(t, s, { n: 2, date: "2027-01-12" });
   await day(t, s, { n: 3, date: "2027-01-14" });
-  expect((await history(t, s))?.map((item) => item.number)).toEqual([3, 2]);
+  expect((await history(t, s))?.items.map((item) => item.number)).toEqual([
+    3, 2,
+  ]);
   expect(await historyDay(t, s, old)).toBeNull();
 });
 
@@ -305,7 +312,7 @@ test("removing a day hides it from the history and keeps it in the database", as
   const first = await day(t, s, { n: 1, date: "2027-01-13" });
   await day(t, s, { n: 2, date: "2027-01-14" });
   expect(await hide(t, s, first)).toEqual({ ok: true });
-  expect((await history(t, s))?.map((item) => item.number)).toEqual([2]);
+  expect((await history(t, s))?.items.map((item) => item.number)).toEqual([2]);
   expect(await historyDay(t, s, first)).toBeNull();
   expect(await hide(t, s, first)).toEqual({ error: "not_found" });
   const kept = await t.run((ctx) => ctx.db.get(first));
@@ -316,7 +323,7 @@ test("an already hidden day isn't listed", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);
   await day(t, s, { n: 1, date: "2027-01-13", hidden: true });
-  expect(await history(t, s)).toEqual([]);
+  expect(await history(t, s)).toEqual({ keepDays: 90, items: [] });
 });
 
 test("another khatma's day is not this khatma's history", async () => {
@@ -326,7 +333,7 @@ test("another khatma's day is not this khatma's history", async () => {
   const theirs = await day(t, b, { n: 1, date: "2027-01-14" });
   expect(await historyDay(t, a, theirs)).toBeNull();
   expect(await hide(t, a, theirs)).toEqual({ error: "not_found" });
-  expect((await history(t, b))?.length).toBe(1);
+  expect((await history(t, b))?.items.length).toBe(1);
 });
 
 test("someone who doesn't run the khatma gets null and forbidden", async () => {
@@ -346,7 +353,7 @@ test("an archived khatma keeps its history to read, but nothing can be removed",
     sessionToken: s.token,
     inviteCode: s.inviteCode,
   });
-  expect((await history(t, s))?.length).toBe(1);
+  expect((await history(t, s))?.items.length).toBe(1);
   await expect(hide(t, s, dayId)).rejects.toThrow(/archived/);
 });
 
@@ -371,14 +378,14 @@ test("an admin reads the history and removes a day, which is audited", async () 
     });
   });
   const args = { adminToken, khatmaId: s.khatmaId };
-  expect((await t.query(api.adminRota.history, args))?.length).toBe(1);
+  expect((await t.query(api.adminRota.history, args))?.items.length).toBe(1);
   expect(
     (await t.query(api.adminRota.historyDay, { ...args, dayId }))?.number,
   ).toBe(1);
   expect(
     await t.mutation(api.adminRota.hideHistoryDay, { ...args, dayId }),
   ).toEqual({ ok: true });
-  expect(await t.query(api.adminRota.history, args)).toEqual([]);
+  expect((await t.query(api.adminRota.history, args))?.items).toEqual([]);
   const audit = await t.run((ctx) => ctx.db.query("auditLog").collect());
   expect(audit.at(-1)?.note).toMatch(/hideHistoryDay/);
 });

@@ -81,6 +81,7 @@ function freeJuz(
     joinLink: null,
     requests: [],
     target: { number: 2, date: "2026-10-31", isFirst: false },
+    current: null,
     rows,
     participants: [],
     freeJuz: free,

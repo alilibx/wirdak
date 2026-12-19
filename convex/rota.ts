@@ -1036,7 +1036,7 @@ export const markNotDone = sessionMutation({
 /** The owner, and a co-organizer with Readings: the khatma's past days. */
 export const history = sessionQuery({
   args: { inviteCode: v.string() },
-  handler: async (ctx, args): Promise<ops.HistoryItem[] | null> => {
+  handler: async (ctx, args): Promise<ops.HistoryView | null> => {
     const found = await organizerRota(ctx, args.inviteCode, "readings");
     return found && ops.history(ctx, found.khatma, found.rota);
   },

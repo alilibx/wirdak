@@ -126,6 +126,7 @@ test("defaults match the spec", () => {
     oldOwnerStaysOn: true,
     rotaSharedSlotsOn: true,
     rotaHalfCountsAsSlot: true,
+    rotaHistoryDays: 90,
     rotaNewLayoutOn: false,
     rotaLeftoverBoxOn: true,
     rotaDatedJuzTemplateOn: false,

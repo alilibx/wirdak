@@ -62,6 +62,7 @@ function view(name: string | null, full = false): PeopleView {
       },
     ],
     target: { number: 2, date: "2026-10-31", isFirst: false },
+    current: null,
     rows,
     participants: [],
     freeJuz,

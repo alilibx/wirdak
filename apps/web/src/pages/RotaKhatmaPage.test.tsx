@@ -52,6 +52,8 @@ const m = vi.hoisted(() => ({
   /** What the khatma's public view says the viewer may run: null for anyone but an organizer. */
   access: null as unknown,
   notes: [] as unknown,
+  history: undefined as unknown,
+  historyDay: undefined as unknown,
   fns: {
     reassign: vi.fn(),
     markDone: vi.fn(),
@@ -68,6 +70,7 @@ const m = vi.hoisted(() => ({
     dismiss: vi.fn(),
     archive: vi.fn(),
     remove: vi.fn(),
+    hideHistoryDay: vi.fn(),
   },
   startAgain: vi.fn(),
 }));
@@ -93,6 +96,8 @@ vi.mock("convex/react", async () => {
       if (name === "rota:today") return m.today;
       if (name === "rota:settings") return m.settings;
       if (name === "rota:people") return m.people;
+      if (name === "rota:history") return m.history;
+      if (name === "rota:historyDay") return m.historyDay;
       // Nobody saved and no pool khatma to bring from: the plain add form.
       if (name === "rota:saved" || name === "rota:importable") return [];
       if (name === "khatmas:mine") return m.mine;
@@ -216,6 +221,7 @@ function peopleView(
     daysKind: "monthly",
     joinLink: JOIN_LINK,
     requests: [],
+    current: null,
     ...extra,
     target,
     rows: Array.from({ length: 30 }, (_, i) => {
@@ -291,6 +297,8 @@ beforeEach(() => {
   m.today = todayView();
   m.settings = settings;
   m.people = peopleView(roster);
+  m.history = undefined;
+  m.historyDay = undefined;
   m.mine = [];
   m.me = { displayName: "علي" };
   m.joinLink = JOIN_LINK;
@@ -693,7 +701,10 @@ describe("page", () => {
   it("has the two tabs, the settings link and no switch button with one khatma", () => {
     renderAt();
     const tabs = within(screen.getByRole("tablist")).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["اليوم", "المشاركون"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "القراءة",
+      "المشاركون",
+    ]);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(
       screen.getByRole("link", { name: t.khatmaSettings.link }),
@@ -731,7 +742,7 @@ describe("page", () => {
       "true",
     );
     expect(screen.getByRole("list")).toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "اليوم" }));
+    await user.click(screen.getByRole("tab", { name: "القراءة" }));
     expect(screen.getByText("27 / 30")).toBeInTheDocument();
   });
 });
@@ -764,7 +775,7 @@ describe("a co-organizer", () => {
     m.today = null;
     m.settings = null;
     renderAt();
-    expect(screen.queryByRole("tab", { name: "اليوم" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "القراءة" })).toBeNull();
     expect(screen.queryByRole("region", { name: t.rota.gridLabel })).toBeNull();
     expect(document.querySelector("ol")).not.toBeNull();
     expect(
@@ -1800,5 +1811,243 @@ describe("the new layout", () => {
     expect(
       screen.getByRole("tab", { name: t.rota.tabs.people }),
     ).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("today's khatma on People", () => {
+  const reader = (id: string, name: string, isMe = false) => ({
+    id,
+    name,
+    isMe,
+  });
+  /** Khatma 12, today: Ali on 1, Maryam on 2 and 3, juz' 4 given from Sara to Maryam. */
+  const current = {
+    number: 12,
+    date: "2026-11-10",
+    rows: Array.from({ length: 30 }, (_, i) => {
+      const juz = i + 1;
+      return {
+        juz,
+        reader:
+          juz === 1
+            ? reader("p1", "علي", true)
+            : juz <= 4
+              ? reader("p2", "مريم")
+              : null,
+        partner: null,
+        holder: juz === 4 ? reader("p3", "سارة") : null,
+      };
+    }),
+  };
+  const switchGroup = () =>
+    screen.getByRole("group", { name: t.rota.peopleViews });
+
+  it("opens on today's khatma, read with who reads each juz' today", () => {
+    m.people = peopleView(roster, undefined, { current });
+    renderAt("/j/CODE?tab=people");
+    const [today, next] = within(switchGroup()).getAllByRole("button");
+    expect(today).toHaveAttribute("aria-pressed", "true");
+    expect(today).toHaveTextContent("الختمة 12");
+    expect(next).toHaveTextContent("الختمة 13");
+    expect(
+      screen.getByText(
+        /هذا من يقرأ كل جزء اليوم. أي تغيير تجريه هنا يبدأ من الختمة 13/,
+      ),
+    ).toBeInTheDocument();
+    const rows = within(
+      document.querySelector("ol") as HTMLElement,
+    ).getAllByRole("listitem");
+    expect(rows).toHaveLength(30);
+    expect(rows[0]).toHaveTextContent("أنا");
+    expect(rows[3]).toHaveTextContent("مريم");
+    expect(rows[3]).toHaveTextContent("بدلاً من");
+    expect(rows[3]).toHaveTextContent("سارة");
+    // An empty juz' is added from the next khatma, where its number holds.
+    expect(rows[5]).toHaveTextContent(t.rota.noReader);
+    expect(rows[5]?.querySelector("button")).toBeNull();
+  });
+
+  it("a reader pressed today opens their sheet, saying the change starts next khatma", async () => {
+    m.people = peopleView(roster, undefined, { current });
+    const user = userEvent.setup();
+    renderAt("/j/CODE?tab=people");
+    const rows = within(
+      document.querySelector("ol") as HTMLElement,
+    ).getAllByRole("listitem");
+    await user.click(within(rows[1] as HTMLElement).getByRole("button"));
+    const sheet = screen.getByRole("dialog", { name: "مريم" });
+    expect(
+      within(sheet).getByText(
+        "يقرأ اليوم الجزء 2. أي تغيير هنا يبدأ من الختمة 13، وجزؤه فيها 2 و3.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("the switch shows the next khatma with its banner and add rows", async () => {
+    m.people = peopleView(roster, undefined, { current });
+    const user = userEvent.setup();
+    renderAt("/j/CODE?tab=people");
+    await user.click(
+      within(switchGroup()).getByRole("button", { name: /القادمة/ }),
+    );
+    expect(
+      screen.getByText(
+        /الختمة 13 يوم الأربعاء 11 نوفمبر. هذا جزء كل مشارك فيها/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("+ أضف قارئاً للجزء 7")).toBeInTheDocument();
+  });
+
+  it("with no day open there's no switch, only the next khatma", () => {
+    renderAt("/j/CODE?tab=people");
+    expect(
+      screen.queryByRole("group", { name: t.rota.peopleViews }),
+    ).toBeNull();
+  });
+});
+
+describe("past khatmas", () => {
+  const history = {
+    keepDays: 90,
+    items: [
+      {
+        dayId: "d11",
+        number: 11,
+        cycle: 1,
+        date: "2026-11-09",
+        completed: false,
+        doneCount: 28,
+        total: 30,
+      },
+      {
+        dayId: "d10",
+        number: 10,
+        cycle: 1,
+        date: "2026-11-08",
+        completed: true,
+        doneCount: 30,
+        total: 30,
+      },
+    ],
+  };
+  const day = {
+    dayId: "d11",
+    number: 11,
+    cycle: 1,
+    date: "2026-11-09",
+    completed: false,
+    doneCount: 28,
+    rows: Array.from({ length: 30 }, (_, i) => ({
+      juz: i + 1,
+      reader: { id: "p2", name: "مريم", isMe: false },
+      partner: null,
+      holder: null,
+      done: i !== 1 && i !== 4,
+    })),
+  };
+
+  it("the Readings tab lists past khatmas, newest first", async () => {
+    m.history = history;
+    const user = userEvent.setup();
+    renderAt();
+    await user.click(
+      screen.getByRole("button", { name: t.rota.historyButton }),
+    );
+    const sheet = screen.getByRole("dialog", { name: t.rota.historyButton });
+    expect(
+      within(sheet).getByText("تبقى هنا 90 يوماً ثم تختفي تلقائياً."),
+    ).toBeInTheDocument();
+    const items = within(sheet).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("الختمة 11");
+    expect(items[0]).toHaveTextContent("28 من 30");
+    expect(items[1]).toHaveTextContent(t.rota.historyCompleted);
+  });
+
+  it("says so when there are none yet", async () => {
+    m.history = { keepDays: 90, items: [] };
+    const user = userEvent.setup();
+    renderAt();
+    await user.click(
+      screen.getByRole("button", { name: t.rota.historyButton }),
+    );
+    expect(screen.getByText(t.rota.historyEmpty)).toBeInTheDocument();
+  });
+
+  it("a past khatma shows who read each juz' and whether it was read", async () => {
+    m.history = history;
+    m.historyDay = day;
+    const user = userEvent.setup();
+    renderAt();
+    await user.click(
+      screen.getByRole("button", { name: t.rota.historyButton }),
+    );
+    await user.click(screen.getByRole("button", { name: /الختمة 11/ }));
+    const sheet = screen.getByRole("dialog", { name: /الختمة 11/ });
+    expect(within(sheet).getByText("قُرئ 28 من 30.")).toBeInTheDocument();
+    const rows = within(sheet).getAllByRole("listitem");
+    expect(rows).toHaveLength(30);
+    expect(rows[0]).toHaveTextContent(t.rota.historyDone);
+    expect(rows[1]).toHaveTextContent(t.rota.legendUnread);
+    await user.click(
+      within(sheet).getByRole("button", { name: t.rota.historyBack }),
+    );
+    expect(
+      screen.getByRole("dialog", { name: t.rota.historyButton }),
+    ).toBeInTheDocument();
+  });
+
+  it("removing asks first, with keeping it as the main button", async () => {
+    m.history = history;
+    m.historyDay = day;
+    const user = userEvent.setup();
+    renderAt();
+    await user.click(
+      screen.getByRole("button", { name: t.rota.historyButton }),
+    );
+    await user.click(screen.getByRole("button", { name: /الختمة 11/ }));
+    await user.click(
+      screen.getByRole("button", { name: t.rota.historyRemove }),
+    );
+    const confirm = screen.getByRole("dialog", {
+      name: "حذف الختمة 11 من السجل؟",
+    });
+    const [keep, remove] = within(confirm).getAllByRole("button").slice(-2);
+    expect(keep).toHaveTextContent(t.rota.historyKeepIt);
+    expect(remove).toHaveTextContent(t.rota.historyRemoveConfirm);
+    await user.click(keep as HTMLElement);
+    expect(m.fns.hideHistoryDay).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: t.rota.historyRemove }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: t.rota.historyRemoveConfirm }),
+    );
+    expect(m.fns.hideHistoryDay).toHaveBeenCalledWith({
+      ...args,
+      dayId: "d11",
+    });
+  });
+
+  it("an archived khatma's past khatmas can't be removed", async () => {
+    m.today = todayView({ archived: true });
+    m.history = history;
+    m.historyDay = day;
+    const user = userEvent.setup();
+    renderAt();
+    await user.click(
+      screen.getByRole("button", { name: t.rota.historyButton }),
+    );
+    await user.click(screen.getByRole("button", { name: /الختمة 11/ }));
+    expect(
+      screen.queryByRole("button", { name: t.rota.historyRemove }),
+    ).toBeNull();
+  });
+
+  it("someone without Readings has no past khatmas", () => {
+    m.access = coOrganizer({ people: true });
+    renderAt("/j/CODE?tab=people");
+    expect(
+      screen.queryByRole("button", { name: t.rota.historyButton }),
+    ).toBeNull();
   });
 });

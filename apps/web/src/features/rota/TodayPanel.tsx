@@ -11,6 +11,7 @@ import { t } from "../../i18n/ar";
 import { toWesternDigits } from "@convex/lib/digits";
 import { useRotaBackend } from "./backend";
 import { ErrorLine } from "./ErrorLine";
+import { HistoryButton } from "./History";
 import { joinMessageHref, useEnsureJoinLink } from "./JoinStatus";
 import { useRotaCall } from "./useRotaCall";
 import { formatIsoDate, formatTime } from "./format";
@@ -493,6 +494,10 @@ export function TodayPanel({
           className="mt-5"
           onPress={(tile) => setOpenRead(tile.readId)}
         />
+      )}
+
+      {view.setupDone && (
+        <HistoryButton inviteCode={inviteCode} canRemove={!view.archived} />
       )}
 
       {open && (

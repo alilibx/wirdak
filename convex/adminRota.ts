@@ -555,7 +555,7 @@ export const markNotDone = adminMutation({
 
 export const history = adminQuery({
   args: { khatmaId: v.id("khatmas") },
-  handler: async (ctx, args): Promise<ops.HistoryItem[] | null> => {
+  handler: async (ctx, args): Promise<ops.HistoryView | null> => {
     const found = await rotaKhatma(ctx, args.khatmaId);
     return found && ops.history(ctx, found.khatma, found.rota);
   },
