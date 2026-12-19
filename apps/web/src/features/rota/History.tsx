@@ -192,6 +192,14 @@ function PastDaySheet({
       </Sheet>
     );
   }
+  // Gone while its removal is still settling: the list comes back next, not a not-found.
+  if (view === null && busy) {
+    return (
+      <Sheet title={t.rota.historyButton} onClose={onClose}>
+        <p className="py-6 text-center text-ink-soft">{t.common.loading}</p>
+      </Sheet>
+    );
+  }
   // Taken off the list meanwhile, or past `rotaHistoryDays` now.
   if (view === null) {
     return (

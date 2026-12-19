@@ -865,8 +865,16 @@ export const ar = {
       }`,
     // Past khatmas
     historyButton: "الختمات السابقة",
-    historyKeep: (days: number) =>
-      `تبقى هنا ${toWesternDigits(days)} يوماً ثم تختفي تلقائياً.`,
+    historyKeep: (days: number) => {
+      const rest = days % 100;
+      const span =
+        days === 1
+          ? "يوماً واحداً"
+          : days === 2
+            ? "يومين"
+            : `${toWesternDigits(days)} ${rest >= 3 && rest <= 10 ? "أيام" : rest >= 11 ? "يوماً" : "يوم"}`;
+      return `تبقى هنا ${span} ثم تختفي تلقائياً.`;
+    },
     historyEmpty: "لا ختمات سابقة بعد. تظهر هنا كل ختمة بعد انتهاء يومها.",
     historyCompleted: "اكتملت",
     historyCount: (done: number, total: number) =>

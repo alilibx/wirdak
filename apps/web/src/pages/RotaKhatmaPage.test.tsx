@@ -1881,6 +1881,12 @@ describe("today's khatma on People", () => {
         "يقرأ اليوم الجزء 2. أي تغيير هنا يبدأ من الختمة 13، وجزؤه فيها 2 و3.",
       ),
     ).toBeInTheDocument();
+    // Juz' 2 today moves to 3 next khatma: the sheet acts on that one of their two.
+    expect(
+      within(sheet).getByRole("button", {
+        name: new RegExp(t.rota.freeThis(3)),
+      }),
+    ).toBeInTheDocument();
   });
 
   it("the switch shows the next khatma with its banner and add rows", async () => {
@@ -1961,6 +1967,15 @@ describe("past khatmas", () => {
     expect(items[0]).toHaveTextContent("الختمة 11");
     expect(items[0]).toHaveTextContent("28 من 30");
     expect(items[1]).toHaveTextContent(t.rota.historyCompleted);
+  });
+
+  it("says how long days stay in words that agree with the number", () => {
+    expect(t.rota.historyKeep(1)).toBe(
+      "تبقى هنا يوماً واحداً ثم تختفي تلقائياً.",
+    );
+    expect(t.rota.historyKeep(7)).toBe("تبقى هنا 7 أيام ثم تختفي تلقائياً.");
+    expect(t.rota.historyKeep(90)).toBe("تبقى هنا 90 يوماً ثم تختفي تلقائياً.");
+    expect(t.rota.historyKeep(100)).toBe("تبقى هنا 100 يوم ثم تختفي تلقائياً.");
   });
 
   it("says so when there are none yet", async () => {

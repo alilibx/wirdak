@@ -761,19 +761,27 @@ export function PeoplePanel({
 
       {!archived && <JoinRequests inviteCode={inviteCode} view={view} />}
 
+      {/* Mounted on either khatma, even once the banner is gone, so the result is still read out.
+          It says what a spread, a saved add or a «أعد الرسائل إليه» did. */}
+      <p role="status" className="mt-3 font-medium text-green empty:hidden">
+        {statusText}
+      </p>
+
       {onToday ? (
         <TodayList
           view={view}
           current={current}
           archived={archived}
-          onPress={(pressed, todayJuz) =>
+          onPress={(pressed, todayJuz) => {
+            // Each khatma moves a reader up one juz': the one today's moves to, when it's theirs.
+            const walked = (todayJuz % 30) + 1;
             setOpen({
               kind: "person",
-              juz: pressed.juz[0]!,
+              juz: pressed.juz.includes(walked) ? walked : pressed.juz[0]!,
               participantId: pressed.id,
               todayJuz,
-            })
-          }
+            });
+          }}
         />
       ) : (
         <>
@@ -805,11 +813,6 @@ export function PeoplePanel({
               />
             </div>
           )}
-          {/* Mounted even once the banner is gone, so the result is still read out. It says what a
-          spread, a saved add or a «أعد الرسائل إليه» did. */}
-          <p role="status" className="mt-3 font-medium text-green empty:hidden">
-            {statusText}
-          </p>
 
           {view.sharing.shared > 0 && (
             <p className="mt-4 font-medium">

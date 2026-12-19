@@ -29,7 +29,7 @@ Two notes from the organizer of a rotating khatma, agreed with Ali on 2026-12-19
 - «الختمات السابقة», a button under the day in the Readings tab (old layout) and under the day card (new layout), once setup is done. It lists closed days, newest first, each with its number, date, and «اكتملت» or how many of its ajza' were read. Today's day stays on Today, even after it closes.
 - A day opens juz' by juz': who read it, «بدلاً من» its holder when it was given away, a shared juz''s partner (unless it was given away), and «قُرئ» or «لم يُقرأ».
 - «احذفها من السجل», a text button under the list, asks first. Keeping it is the main button, and removing is a text link under it. Removing sets `rotaDays.hiddenAt`. The day isn't erased, so the khatma numbers, the miss count and the stats still read it.
-- Days older than the admin setting `rotaHistoryDays` (default 90, 1 to 365) drop off the list automatically. The list says how long days stay.
+- Days older than the admin setting `rotaHistoryDays` (default 90, 1 to 180: the list counts each day's reads, about 30 a day) drop off the list automatically. The list says how long days stay.
 - Same permission as Today (Readings). An archived khatma's history is read-only. Admins get it through `adminRota.history`, `historyDay` and `hideHistoryDay`, and an admin removal is audited.
 
 ## Approaches considered
