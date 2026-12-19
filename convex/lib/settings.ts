@@ -140,6 +140,8 @@ export const SETTING_DEFAULTS = {
   rotaLeftoverBoxOn: true,
   /** the juz' template names its day (`wirdak_rota_juz_dated`); off until Meta approves it */
   rotaDatedJuzTemplateOn: false,
+  /** how many days back a rota khatma's history («الختمات السابقة») reaches; older days drop off it */
+  rotaHistoryDays: 90,
 };
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

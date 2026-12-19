@@ -722,7 +722,7 @@ export const ar = {
       not_found: "لم نجد هذا الشخص.",
     } as Record<string, string>,
     done: "تمّ",
-    tabs: { today: "اليوم", people: "المشاركون", settings: "الإعدادات" },
+    tabs: { today: "القراءة", people: "المشاركون", settings: "الإعدادات" },
     whatsappOnly: "هذه الختمة تعمل على واتساب. يصلك جزؤك كل يوم مع زرّين.",
     imOrganizer: "أنت المنظّم؟ سجّل الدخول",
     joinOnWhatsApp: "انضمّ عبر واتساب",
@@ -847,6 +847,61 @@ export const ar = {
       `الختمة ${toWesternDigits(number)}${date ? ` يوم ${date}` : ""}. هذا جزء كل مشارك فيها، ويتقدّم كلٌّ منهم جزءاً في كل ختمة.`,
     addReader: (juz: number) => `+ أضف قارئاً للجزء ${toWesternDigits(juz)}`,
     secondJuz: "جزء ثانٍ",
+    // Today's khatma on the People screen
+    peopleViews: "أي ختمة تعرض",
+    viewToday: "اليوم",
+    viewNext: "القادمة",
+    viewNumber: (number: number) => `الختمة ${toWesternDigits(number)}`,
+    requestsWaiting: (n: number) =>
+      n === 1
+        ? "طلب انضمام واحد ينتظر ردّك."
+        : n === 2
+          ? "طلبا انضمام ينتظران ردّك."
+          : `${toWesternDigits(n)} ${n % 100 >= 3 && n % 100 <= 10 ? "طلبات انضمام" : "طلب انضمام"} تنتظر ردّك.`,
+    requestsOpenNext: "عرض طلبات الانضمام في «القادمة»",
+    todayBanner: (number: number, date: string, next: number) =>
+      `الختمة ${toWesternDigits(number)} يوم ${date}. هذا من يقرأ كل جزء اليوم. أي تغيير تجريه هنا يبدأ من الختمة ${toWesternDigits(next)}، وقراءة اليوم تبقى كما هي.`,
+    givenFor: (name: string) => `بدلاً من \u200E${name}\u200E`,
+    sharesWith: (name: string) => `يشاركه \u200E${name}\u200E`,
+    /** On a person's sheet opened from today's list: today stays, the change starts next time. */
+    fromToday: (todayJuz: number, next: number, nextJuz: number[]) =>
+      `يقرأ اليوم الجزء ${toWesternDigits(todayJuz)}. أي تغيير هنا يبدأ من الختمة ${toWesternDigits(next)}${
+        nextJuz.length === 0
+          ? "، ولا جزء له فيها."
+          : `، وجزؤه فيها ${nextJuz.map(toWesternDigits).join(" و")}.`
+      }`,
+    // Past khatmas
+    historyButton: "الختمات السابقة",
+    historyKeep: (days: number) => {
+      const rest = days % 100;
+      const span =
+        days === 1
+          ? "يوماً واحداً"
+          : days === 2
+            ? "يومين"
+            : `${toWesternDigits(days)} ${rest >= 3 && rest <= 10 ? "أيام" : rest >= 11 ? "يوماً" : "يوم"}`;
+      return `تبقى هنا ${span} ثم تختفي تلقائياً.`;
+    },
+    historyEmpty: "لا ختمات سابقة بعد. تظهر هنا كل ختمة بعد انتهاء يومها.",
+    historyCompleted: "اكتملت",
+    historyCount: (done: number, total: number) =>
+      `${toWesternDigits(done)} من ${toWesternDigits(total)}`,
+    historyItemLabel: (number: number, date: string, state: string) =>
+      `الختمة ${toWesternDigits(number)}، ${date}، ${state}`,
+    historyRead: (done: number, total: number) =>
+      `قُرئ ${toWesternDigits(done)} من ${toWesternDigits(total)}.`,
+    historyDone: "قُرئ",
+    historyBack: "الختمات السابقة",
+    historyRemove: "احذفها من السجل",
+    historyRemoveTitle: (number: number) =>
+      `حذف الختمة ${toWesternDigits(number)} من السجل؟`,
+    historyRemoveBody:
+      "لن تظهر بعد الآن في «الختمات السابقة». لا يتغيّر ترقيم الختمات ولا ما يُحسب لكل قارئ.",
+    historyKeepIt: "إبقاؤها",
+    historyRemoveConfirm: "نعم، احذفها",
+    historyErrors: {
+      not_found: "لم نجد هذه الختمة في السجل. ربما حُذفت من قبل.",
+    } as Record<string, string>,
     // A second reader on a juz'
     shareAction: "أضف قارئاً يشاركه الجزء",
     /** What follows a share: both read the juz' and move on together, and one «أتممت» is enough. */

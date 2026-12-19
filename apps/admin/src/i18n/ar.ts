@@ -91,6 +91,7 @@ const labels: Record<SettingKey, string> = {
   rotaNewLayoutOn: "الشكل الجديد لصفحة الختمة بالتناوب للجميع",
   rotaLeftoverBoxOn: "مربع الأجزاء التي بلا قارئ في قائمة المشاركين",
   rotaDatedJuzTemplateOn: "قالب رسالة الجزء يذكر اليوم والتاريخ",
+  rotaHistoryDays: "عدد أيام سجل الختمات السابقة",
 };
 
 const groups: Record<SettingGroup, string> = {

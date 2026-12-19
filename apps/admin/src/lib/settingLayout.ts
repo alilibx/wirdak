@@ -191,7 +191,10 @@ export const SETTING_LAYOUT: Record<
         "rotaHalfCountsAsSlot",
       ],
     },
-    { section: "rotaPage", keys: ["rotaNewLayoutOn", "rotaLeftoverBoxOn"] },
+    {
+      section: "rotaPage",
+      keys: ["rotaNewLayoutOn", "rotaLeftoverBoxOn", "rotaHistoryDays"],
+    },
     { section: "rotaTemplates", keys: ["rotaDatedJuzTemplateOn"] },
   ],
 };

@@ -4,6 +4,7 @@
  * may call, and none of them refuses an archived khatma: that is the caller's job.
  */
 export * from "./rotaOps/bulk";
+export * from "./rotaOps/history";
 export * from "./rotaOps/people";
 export * from "./rotaOps/settings";
 export * from "./rotaOps/today";

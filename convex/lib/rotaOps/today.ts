@@ -9,8 +9,7 @@ import { isArchived } from "../khatma";
 import { readingDaysKind, readsFor, type ReadingDaysKind } from "../rota";
 import { khatmaJoinLink } from "../rotaJoin";
 import { isOwnerRow } from "../rotaOwner";
-import { lastRotaDay, targetDay, type RotaConfig } from "../rotaPlace";
-import { localDate } from "../wakingTime";
+import { currentDay, targetDay, type RotaConfig } from "../rotaPlace";
 import { khatmaTitle } from "../whatsappTemplates";
 import {
   activeParticipant,
@@ -98,18 +97,6 @@ export type NotJoinedReader = {
    */
   phone: string | null;
 };
-
-/** The latest reading day: the one open now, or today's if it has closed already. */
-async function currentDay(
-  ctx: QueryCtx,
-  khatma: Doc<"khatmas">,
-  timeZone: string,
-): Promise<Doc<"rotaDays"> | null> {
-  const last = await lastRotaDay(ctx, khatma._id);
-  if (!last) return null;
-  const isToday = last.date === localDate(Date.now(), timeZone);
-  return last.closedAt === null || isToday ? last : null;
-}
 
 /**
  * What the reader answered to an unread juz': «ليس بعد», or nothing. Silence is

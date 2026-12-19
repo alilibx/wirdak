@@ -103,7 +103,7 @@ test("every rota setting has a spec in the rota group", () => {
   const keys = (Object.keys(SETTING_DEFAULTS) as SettingKey[]).filter((k) =>
     /^rota[A-Z]/.test(k),
   );
-  expect(keys).toHaveLength(19);
+  expect(keys).toHaveLength(20);
   for (const key of keys) expect(SETTING_SPECS[key].group).toBe("rota");
 });
 
@@ -129,4 +129,11 @@ test("rota limits have their own ranges", () => {
   expect(validateSetting("rotaMissStopCount", 31)).toBe("out_of_range");
   expect(validateSetting("rotaMissStopCount", 2.5)).toBe("wrong_type");
   expect(validateSetting("rotaMissWarningTemplateOn", true)).toBeNull();
+});
+
+test("rotaHistoryDays reaches from 1 day to a year", () => {
+  expect(validateSetting("rotaHistoryDays", 0)).toBe("out_of_range");
+  expect(validateSetting("rotaHistoryDays", 1)).toBeNull();
+  expect(validateSetting("rotaHistoryDays", 365)).toBeNull();
+  expect(validateSetting("rotaHistoryDays", 366)).toBe("out_of_range");
 });

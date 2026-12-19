@@ -362,6 +362,11 @@ export default defineSchema({
     lateUntil: v.optional(v.number()),
     /** When the silence count ran, after the late window; missing on older days. */
     settledAt: v.optional(nullableNumber),
+    /**
+     * When an organizer removed the day from the khatma's history. It stays in
+     * the database, so the miss count and stats still see it; missing means no.
+     */
+    hiddenAt: v.optional(nullableNumber),
   })
     .index("by_khatma_n", ["khatmaId", "n"])
     .index("by_khatma_date", ["khatmaId", "date"])

@@ -64,6 +64,16 @@ test("rota, new layout: people first, the day as a card, settings as a tab", asy
   await expect(
     page.getByRole("link", { name: t.khatmaSettings.link }),
   ).toHaveCount(0);
+  // Today's khatma is open, so People starts on it, read with who reads each juz' today; the
+  // next khatma, where readers are added, is one press away.
+  const views = page.getByRole("group", { name: t.rota.peopleViews });
+  await expect(
+    views.getByRole("button", { name: new RegExp(t.rota.viewToday) }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(t.rota.addReader(3))).toHaveCount(0);
+  await views
+    .getByRole("button", { name: new RegExp(t.rota.viewNext) })
+    .click();
   await expect(page.getByText(t.rota.addReader(3))).toBeVisible();
 
   const card = page.getByRole("button", { name: /افتح الأجزاء/ });

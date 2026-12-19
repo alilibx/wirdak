@@ -551,6 +551,38 @@ export const markNotDone = adminMutation({
 });
 
 // ---------------------------------------------------------------------------
+// History
+
+export const history = adminQuery({
+  args: { khatmaId: v.id("khatmas") },
+  handler: async (ctx, args): Promise<ops.HistoryView | null> => {
+    const found = await rotaKhatma(ctx, args.khatmaId);
+    return found && ops.history(ctx, found.khatma, found.rota);
+  },
+});
+
+export const historyDay = adminQuery({
+  args: { khatmaId: v.id("khatmas"), dayId: v.id("rotaDays") },
+  handler: async (ctx, args): Promise<ops.HistoryDayView | null> => {
+    const found = await rotaKhatma(ctx, args.khatmaId);
+    return found && ops.historyDay(ctx, found.khatma, found.rota, args, ADMIN);
+  },
+});
+
+export const hideHistoryDay = adminMutation({
+  args: { khatmaId: v.id("khatmas"), dayId: v.id("rotaDays") },
+  handler: async (ctx, args): ReturnType<typeof ops.hideHistoryDay> => {
+    const { khatma, rota } = await requireLiveRota(ctx, args.khatmaId);
+    return audited(
+      ctx,
+      args,
+      "hideHistoryDay",
+      await ops.hideHistoryDay(ctx, khatma, rota, args),
+    );
+  },
+});
+
+// ---------------------------------------------------------------------------
 // Settings
 
 /** The same view as the organizer's; an admin can do everything (`access` is the owner's). */

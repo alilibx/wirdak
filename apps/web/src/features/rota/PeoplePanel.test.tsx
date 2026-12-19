@@ -83,6 +83,7 @@ function makeView(): PeopleView {
     joinLink: "https://wa.me/971500000000?text=JOIN",
     requests: [],
     target: { number: 2, date: "2026-10-31", isFirst: false },
+    current: null,
     rows: Array.from({ length: 30 }, (_, i) =>
       slot(
         i + 1,

@@ -19,6 +19,7 @@ import { useSignInSheet } from "../features/verify/useSignInSheet";
 import { useRotaBackend } from "../features/rota/backend";
 import { ErrorLine } from "../features/rota/ErrorLine";
 import { DayCard } from "../features/rota/DayCard";
+import { HistoryButton } from "../features/rota/History";
 import { PeoplePanel } from "../features/rota/PeoplePanel";
 import {
   noDayLine,
@@ -166,6 +167,7 @@ function RotaNotes({ notes }: { notes: NoteView[] }) {
  * The new layout's day, above the tabs: the pause banner, the start button while setup is
  * unfinished, and the open day as a card. With no open day, the line of when the next day comes or
  * that the days have ended; before khatma 1 only for a viewer with no Settings tab to read it in.
+ * Under it, the button to the past khatmas.
  */
 function AboveTabs({
   inviteCode,
@@ -203,6 +205,9 @@ function AboveTabs({
         dayAt={view.dayAt}
         timeZone={view.timeZone}
       />
+      {view.setupDone && (
+        <HistoryButton inviteCode={inviteCode} canRemove={!view.archived} />
+      )}
     </>
   );
 }

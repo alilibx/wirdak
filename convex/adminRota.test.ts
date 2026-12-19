@@ -1127,7 +1127,7 @@ test("every admin rota mutation refuses anyone but an admin, and is on this list
       resolvedAt: null,
       outcome: null,
     });
-    return { readId, contactId, requestId };
+    return { readId, contactId, requestId, dayId };
   });
   const participant = { khatmaId, participantId: readerId };
   const read = { khatmaId, readId: ids.readId };
@@ -1241,6 +1241,12 @@ test("every admin rota mutation refuses anyone but an admin, and is on this list
       t.mutation(api.adminRota.archive, { adminToken: "nope", khatmaId }),
     remove: () =>
       t.mutation(api.adminRota.remove, { adminToken: "nope", khatmaId }),
+    hideHistoryDay: () =>
+      t.mutation(api.adminRota.hideHistoryDay, {
+        adminToken: "nope",
+        khatmaId,
+        dayId: ids.dayId,
+      }),
   };
 
   // A new public mutation fails here until it joins the table.

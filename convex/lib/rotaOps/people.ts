@@ -24,6 +24,7 @@ import { isOwnerRow } from "../rotaOwner";
 import { khatmaJoinLink } from "../rotaJoin";
 import {
   countHeld,
+  currentDay,
   heldSlotCount,
   leaveSlot,
   sharingOpen,
@@ -35,6 +36,7 @@ import {
   type SlotRows,
 } from "../rotaPlace";
 import { NEW_MEMBER_NAME } from "../rotaTemplates";
+import { dayRows, type DayRow } from "./history";
 import { getSetting } from "../settings";
 import {
   cleanDisplayName,
@@ -157,6 +159,11 @@ export type PeopleView = {
     createdAt: number;
   }[];
   target: { number: number; date: string | null; isFirst: boolean };
+  /**
+   * Today's khatma, read-only: who reads each juz' today, after any juz' given
+   * to someone else. Null with no day open (before khatma 1, or between days).
+   */
+  current: { number: number; date: string; rows: DayRow[] } | null;
   rows: {
     juz: number;
     /** The juz''s first reader. */
@@ -299,6 +306,7 @@ export async function people(
   actor: Actor,
 ): Promise<PeopleView> {
   const target = await targetDay(ctx, khatma);
+  const today = await currentDay(ctx, khatma, rota.timeZone);
   const slots = await slotRows(ctx, khatma._id, target.number);
   const { first: byJuz, second: partners } = slots;
   const sharingOn = await getSetting(ctx, "rotaSharedSlotsOn");
@@ -395,6 +403,20 @@ export async function people(
       number: target.number,
       date: target.date,
       isFirst: target.n === 1,
+    },
+    current: today && {
+      number: today.number,
+      date: today.date,
+      rows: await dayRows(
+        ctx,
+        (
+          await ctx.db
+            .query("rotaReads")
+            .withIndex("by_day_juz", (q) => q.eq("dayId", today._id))
+            .collect()
+        ).sort((a, b) => a.juz - b.juz),
+        actor,
+      ),
     },
     rows,
     participants: participants.map((p) => ({
