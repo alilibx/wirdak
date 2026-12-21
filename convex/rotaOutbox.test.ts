@@ -405,6 +405,7 @@ test("a dated template Meta refuses falls back to the undated one, so the day's 
 
 test("staging marks its payloads, told by WIRDAK_ENV and not by its site", async () => {
   vi.stubEnv("SITE_URL", "https://stg.wirdak.app");
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "+971500000001, +971500000002");
   const t = convexTest(schema, modules);
   const ids = await setup(t);
   await queue(t, ids);
@@ -416,6 +417,7 @@ test("staging marks its payloads, told by WIRDAK_ENV and not by its site", async
   sent.length = 0;
   vi.stubEnv("SITE_URL", "https://wirdak.app");
   vi.stubEnv("WIRDAK_ENV", "staging");
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", "+971500000001, +971500000002");
   const staging = await setup(t);
   await queue(t, staging);
   await t.finishAllScheduledFunctions(vi.runAllTimers);

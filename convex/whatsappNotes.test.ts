@@ -274,6 +274,7 @@ test("sendSample sends a template on staging and refuses on production", async (
   const t = convexTest(schema, modules);
   const ali = await setup(t, { whatsappNotes: false });
   vi.stubEnv("WIRDAK_ENV", "staging");
+  vi.stubEnv("WHATSAPP_ALLOWED_RECIPIENTS", ali.phone);
   await t.action(internal.whatsappNotes.sendSample, {
     phone: ali.phone,
     kind: "openForHelp",
