@@ -14,7 +14,7 @@ test("first load on a slow phone stays within budget", async ({ page }) => {
   const started = Date.now();
   await page.goto("/");
   await expect(
-    page.getByRole("link", { name: t.home.startNewPlain }),
+    page.getByRole("button", { name: t.home.signInWhatsApp }),
   ).toBeVisible({ timeout: FIRST_LOAD_BUDGET_MS * 2 });
   const elapsed = Date.now() - started;
 

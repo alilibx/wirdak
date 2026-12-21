@@ -20,13 +20,6 @@ describe("progress intent", () => {
   it("round-trips each kind of intent", () => {
     const intents: NonNullable<Progress["intent"]>[] = [
       { kind: "take", inviteCode: "CODE", juz: 7 },
-      { kind: "create", name: "ختمة الجمعة", schedule: "daily" },
-      {
-        kind: "create",
-        name: "ختمة الجمعة",
-        schedule: "daily",
-        grace: { value: 90, unit: "minutes" },
-      },
       { kind: "signin" },
     ];
     for (const intent of intents) {
@@ -35,28 +28,14 @@ describe("progress intent", () => {
     }
   });
 
-  it("a saved create keeps its name and schedule but drops a grace the server would refuse", () => {
-    for (const grace of [
-      { value: 10, unit: "minutes" },
-      { value: 31, unit: "days" },
-      { value: 2, unit: "weeks" },
-      { value: "2", unit: "days" },
-    ]) {
-      saveProgress({
-        ...base(),
-        intent: {
-          kind: "create",
-          name: "x",
-          schedule: "daily",
-          grace,
-        } as never,
-      });
-      expect(loadProgress()?.intent).toEqual({
-        kind: "create",
-        name: "x",
-        schedule: "daily",
-      });
-    }
+  it("an older tab's saved create keeps the verification without an intent", () => {
+    saveProgress({
+      ...base(),
+      intent: { kind: "create", name: "x", schedule: "daily" } as never,
+    });
+    const loaded = loadProgress();
+    expect(loaded?.verificationId).toBe("v1");
+    expect(loaded?.intent).toBeUndefined();
   });
 
   it("keeps the verification but drops a malformed intent", () => {

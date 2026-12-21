@@ -2,7 +2,13 @@ import { api } from "@convex/_generated/api";
 import { normalizeDigits, toWesternDigits } from "@convex/lib/digits";
 import { useQuery } from "convex/react";
 import posthog from "posthog-js";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Button, buttonClass } from "../../components/Button";
 import { Sheet } from "../../components/Sheet";
 import { WhatsAppIcon } from "../../components/WhatsAppIcon";
@@ -29,6 +35,43 @@ const hint = "mt-1.5 leading-relaxed text-ink-soft";
 const errorText = "mt-2 font-medium text-danger";
 
 export function VerifySheet({ title, intent, onVerified, onClose }: Props) {
+  const flow = useVerifyFlow({ intent, onVerified });
+  return (
+    <Sheet
+      title={title}
+      onClose={() => {
+        flow.close();
+        onClose();
+      }}
+    >
+      {flow.body}
+    </Sheet>
+  );
+}
+
+type FlowOptions = {
+  intent?: VerifyIntent;
+  onVerified: () => void;
+  /** The first step's button; the sheet's own wording by default. */
+  startLabel?: string;
+  /** The first step's line on why we ask; a page that already says so leaves it out. */
+  showIntro?: boolean;
+};
+
+/**
+ * The steps of a sign-in, in a sheet or straight on a page. `close` is what leaving does: at
+ * confirm or pin it drops the attempt, so the next person on a shared phone cannot continue it.
+ */
+export function useVerifyFlow({
+  intent,
+  onVerified,
+  startLabel = t.verify.start,
+  showIntro = true,
+}: FlowOptions): {
+  v: ReturnType<typeof useVerification>;
+  body: ReactNode;
+  close: () => void;
+} {
   const v = useVerification(intent);
   // Why the person is signing in, never what they typed: the funnel splits on it.
   const reason = intent?.kind ?? "signin";
@@ -72,43 +115,50 @@ export function VerifySheet({ title, intent, onVerified, onClose }: Props) {
   const close = () => {
     posthog.capture("verification_closed", { step: v.step, intent: reason });
     if (v.step === "confirm" || v.step === "pin") v.discard();
-    onClose();
   };
 
-  return (
-    <Sheet title={title} onClose={close}>
+  return {
+    v,
+    close,
+    body: (
       <div ref={body}>
-        {v.step === "start" && <StartStep v={v} />}
+        {v.step === "start" && (
+          <StartStep v={v} label={startLabel} showIntro={showIntro} />
+        )}
         {v.step === "waiting" && <WaitingStep v={v} />}
         {v.step === "confirm" && <ConfirmStep v={v} />}
         {v.step === "pin" && <PinStep v={v} />}
         {v.step === "devices" && <DevicesStep v={v} />}
         {v.step === "error" && <ErrorStep v={v} />}
       </div>
-    </Sheet>
-  );
+    ),
+  };
 }
 
 type StepProps = { v: ReturnType<typeof useVerification> };
 
 /** No name here: a returning number never needs one, and a new one gives it on confirm. */
-function StartStep({ v }: StepProps) {
+function StartStep({
+  v,
+  label,
+  showIntro,
+}: StepProps & { label: string; showIntro: boolean }) {
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     void v.start();
   };
   return (
     <form onSubmit={onSubmit} noValidate>
-      <p className={hint}>{t.verify.intro}</p>
+      {showIntro && <p className={hint}>{t.verify.intro}</p>}
       {v.error && (
         <p role="alert" className={errorText}>
           {v.error}
         </p>
       )}
-      <div className="mt-5 grid gap-3">
+      <div className={`${showIntro ? "mt-5" : ""} grid gap-3`}>
         <Button variant="whatsapp" type="submit" disabled={v.busy}>
           <WhatsAppIcon />
-          {v.busy ? t.verify.starting : t.verify.start}
+          {v.busy ? t.verify.starting : label}
         </Button>
       </div>
       <p className="mt-3.5 rounded-xl bg-paper-2 p-3 text-base leading-relaxed">

@@ -111,6 +111,7 @@ test("defaults match the spec", () => {
     rotaLateTapMs: 28_800_000,
     rotaStartNextDay: true,
     rotaAssignDuringQuiet: true,
+    rotaOpenToAll: true,
     rotaMaxActivePerOrganizer: 2,
     rotaMaxSlotsPerPerson: 3,
     rotaReassignsPerKhatmaPerHour: 60,

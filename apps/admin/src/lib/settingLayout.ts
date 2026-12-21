@@ -185,6 +185,7 @@ export const SETTING_LAYOUT: Record<
     {
       section: "rotaLimits",
       keys: [
+        "rotaOpenToAll",
         "rotaMaxActivePerOrganizer",
         "rotaMaxSlotsPerPerson",
         "rotaReassignsPerKhatmaPerHour",

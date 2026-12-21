@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { paceDays, personPace, weekStreak } from "./lib/pace";
 import { checkRateLimit } from "./lib/rateLimit";
+import { canCreateRota } from "./lib/rotaAccess";
 import {
   LAST_USED_REFRESH_MS,
   requirePerson,
@@ -101,7 +102,8 @@ export const me = sessionQuery({
     const person = ctx.person;
     if (!person) return null;
     return {
-      rotaAllowed: person.rotaAllowed === true,
+      // Whether "new khatma" offers a rota khatma: for everyone, or as an admin allowed.
+      rotaAllowed: await canCreateRota(ctx, person),
       analyticsId: await analyticsId(person._id),
     };
   },

@@ -1,13 +1,12 @@
 import { expect } from "@playwright/test";
 import { t } from "../apps/web/src/i18n/ar";
 import {
-  allowRota,
   blockExternal,
   randomPhone,
   rotaNewLayout,
   test,
   today,
-  verifyInSheet,
+  signInOnHome,
 } from "./support";
 
 const KHATMA_NAME = "ختمة الشكل الجديد";
@@ -24,16 +23,13 @@ test("rota, new layout: people first, the day as a card, settings as a tab", asy
   const aPhone = randomPhone();
   await blockExternal(page.context());
 
-  await page.goto("/");
-  await page.getByRole("button", { name: t.signIn.button }).click();
-  await verifyInSheet(page, aName, aPhone);
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await allowRota(aPhone);
+  await signInOnHome(page, aName, aPhone);
   await rotaNewLayout(aPhone);
 
   // --- A daily rota from today, with one more reader ----------------------------------------
   await page.goto("/new");
-  await page.getByRole("link", { name: new RegExp(t.rota.rotaTitle) }).click();
+  // A rota khatma is the chosen kind.
+  await page.getByRole("button", { name: t.rota.next }).click();
   await page.getByLabel(t.rota.nameQuestion).fill(KHATMA_NAME);
   await page
     .getByRole("button", { name: `${t.rota.startLabel}: ${t.rota.change}` })

@@ -104,6 +104,8 @@ export const SETTING_DEFAULTS = {
   rotaStartNextDay: true,
   /** the juz' message, a reassignment and the welcome go during quiet hours */
   rotaAssignDuringQuiet: true,
+  /** anyone signed in can create a rota khatma; off leaves it to each person's `rotaAllowed` */
+  rotaOpenToAll: true,
   /** active (not archived) rota khatmas one organizer may have */
   rotaMaxActivePerOrganizer: 2,
   rotaMaxSlotsPerPerson: 3,

@@ -6,6 +6,7 @@ import {
   expect,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { t } from "../apps/web/src/i18n/ar";
@@ -163,22 +164,22 @@ export async function blockExternal(context: BrowserContext): Promise<void> {
 }
 
 /**
- * Runs the open verification sheet to the end as a new number: reads the
+ * Runs a verification to the end as a new number, inside `scope`: taps `startLabel`, reads the
  * ready-made message from the "open WhatsApp" link, sends it as `phone`, then types the name and
  * confirms.
  * `whileInWhatsApp` runs between reading the message and sending it, e.g. to reload the tab.
  */
-export async function verifyInSheet(
-  page: Page,
+async function runVerification(
+  scope: Locator,
+  startLabel: string,
   displayName: string,
   phone: string,
   whileInWhatsApp?: () => Promise<void>,
 ): Promise<void> {
-  const sheet = page.getByRole("dialog");
-  await sheet.getByRole("button", { name: t.verify.start }).click();
+  await scope.getByRole("button", { name: startLabel }).click();
 
   // The link is the page's only copy of the message; "open again" also matches this name.
-  const link = sheet.getByRole("link", { name: t.verify.openWhatsApp });
+  const link = scope.getByRole("link", { name: t.verify.openWhatsApp });
   const href = await link.getAttribute("href");
   expect(href).not.toBeNull();
   const message = new URL(href ?? "").searchParams.get("text");
@@ -188,9 +189,47 @@ export async function verifyInSheet(
   await simulateIncoming(phone, message ?? "");
 
   // A new number gives its name only now, once WhatsApp showed it is new.
-  await expect(sheet.getByText(t.verify.confirmTitle)).toBeVisible();
-  await sheet.getByLabel(t.verify.nameLabel).fill(displayName);
-  await sheet.getByRole("button", { name: t.verify.yes }).click();
+  await expect(scope.getByText(t.verify.confirmTitle)).toBeVisible();
+  await scope.getByLabel(t.verify.nameLabel).fill(displayName);
+  await scope.getByRole("button", { name: t.verify.yes }).click();
+}
+
+/** Runs the open verification sheet (taking a juz', signing in from Settings) to the end. */
+export async function verifyInSheet(
+  page: Page,
+  displayName: string,
+  phone: string,
+  whileInWhatsApp?: () => Promise<void>,
+): Promise<void> {
+  await runVerification(
+    page.getByRole("dialog"),
+    t.verify.start,
+    displayName,
+    phone,
+    whileInWhatsApp,
+  );
+}
+
+/** Signs a new number in from the home page, where signing in comes first, and waits for home. */
+export async function signInOnHome(
+  page: Page,
+  displayName: string,
+  phone: string,
+): Promise<void> {
+  await page.goto("/");
+  await runVerification(
+    page.getByRole("main"),
+    t.home.signInWhatsApp,
+    displayName,
+    phone,
+  );
+  await expect(page.getByText(t.home.hello(displayName))).toBeVisible();
+}
+
+/** On «ختمة جديدة», picks a pool khatma over the rota one chosen by default, and goes on to its form. */
+export async function choosePool(page: Page): Promise<void> {
+  await page.getByRole("radio", { name: new RegExp(t.rota.poolTitle) }).check();
+  await page.getByRole("button", { name: t.rota.next }).click();
 }
 
 /** What the app offers once after a person's first juz' in a browser, and its "not now". */

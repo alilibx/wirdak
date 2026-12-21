@@ -57,6 +57,7 @@ import type * as lib_publicStatus from "../lib/publicStatus.js";
 import type * as lib_pushEndpoint from "../lib/pushEndpoint.js";
 import type * as lib_rateLimit from "../lib/rateLimit.js";
 import type * as lib_rota from "../lib/rota.js";
+import type * as lib_rotaAccess from "../lib/rotaAccess.js";
 import type * as lib_rotaJoin from "../lib/rotaJoin.js";
 import type * as lib_rotaOps from "../lib/rotaOps.js";
 import type * as lib_rotaOps_bulk from "../lib/rotaOps/bulk.js";
@@ -156,6 +157,7 @@ declare const fullApi: ApiFromModules<{
   "lib/pushEndpoint": typeof lib_pushEndpoint;
   "lib/rateLimit": typeof lib_rateLimit;
   "lib/rota": typeof lib_rota;
+  "lib/rotaAccess": typeof lib_rotaAccess;
   "lib/rotaJoin": typeof lib_rotaJoin;
   "lib/rotaOps": typeof lib_rotaOps;
   "lib/rotaOps/bulk": typeof lib_rotaOps_bulk;

@@ -73,7 +73,7 @@ test("a query that fails once retries inside the page instead of crashing the ap
   await expect(page.getByText(t.retry.retrying)).toBeVisible();
 
   await expect(
-    page.getByRole("link", { name: t.home.startNewPlain }),
+    page.getByRole("button", { name: t.home.signInWhatsApp }),
   ).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("heading", { name: t.retry.title })).toBeHidden();
   await expect(

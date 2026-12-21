@@ -8,6 +8,8 @@ import {
   randomPhone,
   test,
   verifyInSheet,
+  choosePool,
+  signInOnHome,
 } from "./support";
 
 const KHATMA_NAME = "ختمة الأسرة";
@@ -20,11 +22,11 @@ const juzTile = (page: Page, juz: string) =>
 async function startKhatma(page: Page): Promise<string> {
   const aName = `علي ${Math.floor(Math.random() * 1e6)}`;
   await blockExternal(page.context());
-  await page.goto("/");
+  await signInOnHome(page, aName, randomPhone());
   await page.getByRole("link", { name: t.home.startNewPlain }).click();
+  await choosePool(page);
   await page.getByLabel(new RegExp(t.create.nameLabel)).fill(KHATMA_NAME);
   await page.getByRole("button", { name: t.create.submit }).click();
-  await verifyInSheet(page, aName, randomPhone());
 
   const invite = page.getByRole("dialog", { name: t.share.createdTitle });
   const inviteText = await invite.getByText(/\/j\//).innerText();
