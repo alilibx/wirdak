@@ -1,7 +1,11 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { scheduleRotaCheer } from "../../cheers";
-import { celebrateIfComplete, completeIfDone } from "../../rotaDays";
+import {
+  celebrateIfComplete,
+  completeIfDone,
+  refreshDayNotes,
+} from "../../rotaDays";
 import { enqueue } from "../../rotaOutbox";
 import { env } from "../../whatsapp";
 import { changeCompletedDays } from "../directory";
@@ -382,6 +386,7 @@ export async function markDone(
       }
     }
   }
+  await refreshDayNotes(ctx, found.day._id);
   const completed = await completeIfDone(ctx, found.day._id);
   if (completed) await celebrateIfComplete(ctx, found.day._id);
   return { ok: true, completed };
@@ -402,6 +407,7 @@ export async function markNotDone(
     doneById: null,
     thankedIds: [],
   });
+  await refreshDayNotes(ctx, found.day._id);
   if (found.day.completedAt !== null) {
     await ctx.db.patch(found.day._id, { completedAt: null });
     await changeCompletedDays(ctx, found.day.khatmaId, -1);

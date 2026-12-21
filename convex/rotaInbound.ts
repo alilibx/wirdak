@@ -12,7 +12,11 @@ import { isArchived } from "./lib/khatma";
 import { readsFor } from "./lib/rota";
 import { organizerRecipients } from "./lib/organizerRecipients";
 import { notify } from "./notes";
-import { celebrateIfComplete, completeIfDone } from "./rotaDays";
+import {
+  celebrateIfComplete,
+  completeIfDone,
+  refreshDayNotes,
+} from "./rotaDays";
 import {
   markTold,
   takeFreeJuzToday,
@@ -311,6 +315,7 @@ async function answerDay(
   if (first) await scheduleRotaCheer(ctx, first._id, now, participant._id);
   const done = all.filter((r) => r.doneAt !== null).length + marked.length;
   const replies = [thanks(done)];
+  await refreshDayNotes(ctx, day._id);
   if (await completeIfDone(ctx, day._id)) {
     await celebrateIfComplete(ctx, day._id, participant._id);
     replies.push(about(khatma, duaText()));
