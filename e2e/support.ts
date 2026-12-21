@@ -224,6 +224,24 @@ export async function signInOnHome(
     phone,
   );
   await expect(page.getByText(t.home.hello(displayName))).toBeVisible();
+  await settleHandoffManifest(page);
+}
+
+/**
+ * In an iPhone or iPad tab, signing in links the hand-off manifest (`useHandoffManifest`), which
+ * fetches the static one first. Leaving the page before that fetch ends makes WebKit report it as
+ * an uncaught error, so this waits for the link on iOS before the test navigates anywhere.
+ */
+async function settleHandoffManifest(page: Page): Promise<void> {
+  const ios = await page.evaluate(
+    () =>
+      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
+  );
+  if (!ios) return;
+  await expect(
+    page.locator('link[rel="manifest"][href^="data:"]'),
+  ).toBeAttached();
 }
 
 /** On «ختمة جديدة», picks a pool khatma over the rota one chosen by default, and goes on to its form. */
