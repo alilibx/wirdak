@@ -65,7 +65,7 @@ test("an endpoint belongs to the admin who subscribed it last", async () => {
   const t = convexTest(schema, modules);
   await admin(t, "ali", "+971500000001");
   const sara = await admin(t, "sara", "+971500000002");
-  const endpoint = "https://push.example/device";
+  const endpoint = "https://fcm.googleapis.com/fcm/send/device";
 
   await t.mutation(api.adminPush.subscribe, {
     adminToken: "ali",
@@ -102,12 +102,12 @@ test("the plan skips admins who turned help alerts off, and never carries the wo
   await admin(t, "sara", "+971500000002");
   await t.mutation(api.adminPush.subscribe, {
     adminToken: "ali",
-    endpoint: "https://push.example/ali",
+    endpoint: "https://fcm.googleapis.com/fcm/send/ali",
     ...keys,
   });
   await t.mutation(api.adminPush.subscribe, {
     adminToken: "sara",
-    endpoint: "https://push.example/sara",
+    endpoint: "https://fcm.googleapis.com/fcm/send/sara",
     ...keys,
   });
   await t.mutation(api.adminPush.setNotify, {
@@ -122,7 +122,7 @@ test("the plan skips admins who turned help alerts off, and never carries the wo
     kind: "request",
   });
   expect(plan?.subscriptions.map((s) => s.endpoint)).toEqual([
-    "https://push.example/ali",
+    "https://fcm.googleapis.com/fcm/send/ali",
   ]);
   expect(plan?.payload).toEqual({
     title: "وِردك · الإدارة",
@@ -153,10 +153,23 @@ test("only admins can manage admin push", async () => {
   await expect(
     t.mutation(api.adminPush.subscribe, {
       adminToken: "nobody",
-      endpoint: "https://push.example/x",
+      endpoint: "https://fcm.googleapis.com/fcm/send/x",
       ...keys,
     }),
   ).rejects.toThrow(/not_admin/);
+});
+
+test("an admin subscription off the browsers' push services is not stored", async () => {
+  const t = convexTest(schema, modules);
+  await admin(t, "ali", "+971500000001");
+  await t.mutation(api.adminPush.subscribe, {
+    adminToken: "ali",
+    endpoint: "https://attacker.example/collect",
+    ...keys,
+  });
+  expect(
+    await t.run((ctx) => ctx.db.query("adminPushSubscriptions").collect()),
+  ).toEqual([]);
 });
 
 test("summary and milestone pushes follow their own switches", async () => {
@@ -164,8 +177,8 @@ test("summary and milestone pushes follow their own switches", async () => {
   await admin(t, "ali", "+971500000001");
   await admin(t, "sara", "+971500000002");
   for (const [token, endpoint] of [
-    ["ali", "https://push.example/ali"],
-    ["sara", "https://push.example/sara"],
+    ["ali", "https://fcm.googleapis.com/fcm/send/ali"],
+    ["sara", "https://fcm.googleapis.com/fcm/send/sara"],
   ]) {
     await t.mutation(api.adminPush.subscribe, {
       adminToken: token!,
@@ -190,7 +203,7 @@ test("summary and milestone pushes follow their own switches", async () => {
     tag: "summary-1",
   });
   expect(summary?.subscriptions.map((s) => s.endpoint)).toEqual([
-    "https://push.example/ali",
+    "https://fcm.googleapis.com/fcm/send/ali",
   ]);
   expect(summary?.payload).toEqual({
     title: "وِردك · الإدارة",
@@ -205,7 +218,7 @@ test("summary and milestone pushes follow their own switches", async () => {
     tag: "milestone-khatmas-100",
   });
   expect(milestone?.subscriptions.map((s) => s.endpoint)).toEqual([
-    "https://push.example/sara",
+    "https://fcm.googleapis.com/fcm/send/sara",
   ]);
 
   expect(

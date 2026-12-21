@@ -54,6 +54,7 @@ import type * as lib_organizerAuth from "../lib/organizerAuth.js";
 import type * as lib_organizerRecipients from "../lib/organizerRecipients.js";
 import type * as lib_pace from "../lib/pace.js";
 import type * as lib_publicStatus from "../lib/publicStatus.js";
+import type * as lib_pushEndpoint from "../lib/pushEndpoint.js";
 import type * as lib_rateLimit from "../lib/rateLimit.js";
 import type * as lib_rota from "../lib/rota.js";
 import type * as lib_rotaJoin from "../lib/rotaJoin.js";
@@ -152,6 +153,7 @@ declare const fullApi: ApiFromModules<{
   "lib/organizerRecipients": typeof lib_organizerRecipients;
   "lib/pace": typeof lib_pace;
   "lib/publicStatus": typeof lib_publicStatus;
+  "lib/pushEndpoint": typeof lib_pushEndpoint;
   "lib/rateLimit": typeof lib_rateLimit;
   "lib/rota": typeof lib_rota;
   "lib/rotaJoin": typeof lib_rotaJoin;

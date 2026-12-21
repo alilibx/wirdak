@@ -4,6 +4,7 @@ import { v } from "convex/values";
 import { sendNotification } from "web-push";
 import { internal } from "./_generated/api";
 import { internalAction } from "./_generated/server";
+import { endpointHost, isPushServiceEndpoint } from "./lib/pushEndpoint";
 
 /** How long a push service keeps an undelivered push (spec: 12 hours). */
 const TTL_SECONDS = 12 * 3600;
@@ -13,17 +14,25 @@ type Subscription = { endpoint: string; p256dh: string; auth: string };
 /**
  * Sends one payload to each subscription. Endpoints the push service reports
  * gone (404, 410) go to `onGone`. Nothing is sent without the VAPID keys.
+ * An endpoint off the known push services (one stored before they were
+ * checked) is never posted to, and goes to `onGone` too.
  */
 export async function sendToSubscriptions(
-  subscriptions: Subscription[],
+  all: Subscription[],
   payload: unknown,
   onGone: (endpoints: string[]) => Promise<unknown>,
 ): Promise<void> {
+  const refused = all.filter((s) => !isPushServiceEndpoint(s.endpoint));
+  for (const s of refused) {
+    console.warn("push endpoint dropped", endpointHost(s.endpoint));
+  }
+  const subscriptions = all.filter((s) => isPushServiceEndpoint(s.endpoint));
   const publicKey = process.env.VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
   const subject = process.env.VAPID_SUBJECT;
   if (!publicKey || !privateKey || !subject) {
     console.log("push skipped (no VAPID)");
+    if (refused.length > 0) await onGone(refused.map((s) => s.endpoint));
     return;
   }
   const body = JSON.stringify(payload);
@@ -39,7 +48,7 @@ export async function sendToSubscriptions(
       ),
     ),
   );
-  const gone: string[] = [];
+  const gone = refused.map((s) => s.endpoint);
   results.forEach((r, i) => {
     if (r.status === "fulfilled") return;
     const status = (r.reason as { statusCode?: number }).statusCode;

@@ -202,7 +202,7 @@ test("removing an admin deletes their push subscriptions", async () => {
   const sara = await signedInAdmin(t, "+971500000002", "sara");
   await t.mutation(api.adminPush.subscribe, {
     adminToken: "sara",
-    endpoint: "https://push.example/sara",
+    endpoint: "https://fcm.googleapis.com/fcm/send/sara",
     p256dh: "p",
     auth: "a",
   });

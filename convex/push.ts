@@ -7,6 +7,7 @@ import {
   query,
   type MutationCtx,
 } from "./_generated/server";
+import { endpointHost, isPushServiceEndpoint } from "./lib/pushEndpoint";
 import { quietHours } from "./lib/settings";
 import { nextAwake } from "./lib/wakingTime";
 import { noteText } from "./lib/noteText";
@@ -33,10 +34,13 @@ export const subscribe = sessionMutation({
   args: { endpoint: v.string(), p256dh: v.string(), auth: v.string() },
   handler: async (ctx, args): Promise<{ ok: boolean }> => {
     const person = requirePerson(ctx);
-    // The server posts to this URL, so only https push-service URLs are kept.
+    // The server posts to this URL, so only the browsers' push services are kept.
+    if (!isPushServiceEndpoint(args.endpoint)) {
+      console.warn("push endpoint refused", endpointHost(args.endpoint));
+      return { ok: false };
+    }
     if (
       !ctx.session ||
-      !args.endpoint.startsWith("https://") ||
       args.endpoint.length > MAX_ENDPOINT_LENGTH ||
       args.p256dh.length === 0 ||
       args.p256dh.length > MAX_KEY_LENGTH ||
