@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/alilibx/wirdak/compare/v0.17.0...v0.18.0) (2026-12-21)
+
+
+### Features
+
+* **rota:** a read-only public link to a khatma's progress ([#94](https://github.com/alilibx/wirdak/issues/94)) ([0debb1b](https://github.com/alilibx/wirdak/commit/0debb1bce08cbba843704d6bdad6164a42590833))
+
 ## [0.17.0](https://github.com/alilibx/wirdak/compare/v0.16.0...v0.17.0) (2026-12-21)
 
 
