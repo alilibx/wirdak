@@ -756,8 +756,9 @@ export const ar = {
     resumedStillStoppedMe:
       "بدأ عدّ أجزائك من جديد، لكنك أوقفت رسائل الختمة بنفسك، فلن تصلك حتى ترسل رسالة الانضمام مرة أخرى.",
     requestsHeading: "طلبات الانضمام",
-    requestLine: (name: string | null, phone: string) =>
-      name ? `${name} · ${phone}` : phone,
+    /** The number is null when it stays hidden from the organizer. */
+    requestLine: (name: string | null, phone: string | null) =>
+      name && phone ? `${name} · ${phone}` : (name ?? phone ?? "طلب انضمام"),
     requestJuz: "جزؤه",
     acceptRequest: "أضفه واختر جزأه",
     /** Every juz' has a reader: the request joins one as its second reader. */

@@ -99,7 +99,8 @@ export const signOut = sessionMutation({
 export const signOutOthersByAlertToken = mutation({
   args: { alertToken: v.string(), sessionToken: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const alertTokenHash = await sha256Hex(args.alertToken);
+    // Bounded, as the admin panel's: a real token is 43 characters.
+    const alertTokenHash = await sha256Hex(args.alertToken.slice(0, 200));
     const alerted = await ctx.db
       .query("sessions")
       .withIndex("by_alertTokenHash", (q) =>
