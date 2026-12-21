@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { activeMembership } from "./khatmas";
 import { refreshPerson, refreshPhone } from "./lib/directory";
+import { checkRateLimit } from "./lib/rateLimit";
 import { isOwnerRow } from "./lib/rotaOwner";
 import { notify } from "./notes";
 import { sessionMutation, sessionQuery } from "./lib/session";
@@ -32,7 +33,10 @@ export type CoOrganizersView = {
 };
 
 export type SetResult =
-  { ok: true } | { error: "disabled" | "full" | "not_member" | "self" };
+  | { ok: true }
+  | { error: "disabled" | "full" | "not_member" | "self" | "rate_limited" };
+
+const DAY_MS = 86_400_000;
 
 async function rowsOf(
   ctx: QueryCtx,
@@ -300,9 +304,11 @@ async function tellNamed(
 
 /**
  * Names someone (`candidateId`) or changes a co-organizer's switches
- * (`coOrganizerId`). Naming refuses `disabled` while `coOrganizersOn` is off
- * and `full` at `maxCoOrganizers`, unless the caller opts out of those limits
- * (an admin does). Editing works even with the feature off. The caller decides
+ * (`coOrganizerId`). Naming refuses `disabled` while `coOrganizersOn` is off,
+ * `full` at `maxCoOrganizers`, and `rate_limited` past the khatma's
+ * `coOrganizerNamesPerKhatmaPerDay` (each naming pushes a note, and removing
+ * and naming again would repeat it), unless the caller opts out of those
+ * limits (an admin does). Editing works even with the feature off. The caller decides
  * who may call.
  */
 export async function setCoOrganizer(
@@ -344,6 +350,17 @@ export async function setCoOrganizer(
   }
   if (limited && rows.length >= (await getSetting(ctx, "maxCoOrganizers"))) {
     return { error: "full" };
+  }
+  if (
+    limited &&
+    !(await checkRateLimit(
+      ctx,
+      `coOrganizerName:${khatma._id}`,
+      await getSetting(ctx, "coOrganizerNamesPerKhatmaPerDay"),
+      DAY_MS,
+    ))
+  ) {
+    return { error: "rate_limited" };
   }
   await ctx.db.insert("coOrganizers", {
     khatmaId: khatma._id,

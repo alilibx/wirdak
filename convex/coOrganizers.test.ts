@@ -457,6 +457,45 @@ test("naming a rota participant who has an account puts the khatma on their home
   expect(await mine()).toEqual([]);
 });
 
+test("removing and naming someone again over and over stops at the khatma's daily limit", async () => {
+  const t = convexTest(schema, modules);
+  const { org, code, khatma } = await rotaSetup(t);
+  await setSetting(t, "coOrganizerNamesPerKhatmaPerDay", 3);
+  const ali = await signedIn(t, "علي");
+  const participantId = await addParticipant(t, code, org, "علي", ali.phone);
+  for (let i = 0; i < 3; i++) {
+    expect(await name(t, code, org, `p:${participantId}`)).toEqual({
+      ok: true,
+    });
+    await t.mutation(api.coOrganizers.remove, {
+      sessionToken: org.token,
+      inviteCode: code,
+      coOrganizerId: (await coOrganizerRows(t, khatma._id))[0]!._id,
+    });
+  }
+  expect(await name(t, code, org, `p:${participantId}`)).toEqual({
+    error: "rate_limited",
+  });
+  // Refused before the row and its note: nothing was named the fourth time.
+  expect(await coOrganizerRows(t, khatma._id)).toEqual([]);
+
+  // Changing a co-organizer's switches never counts.
+  vi.setSystemTime(Date.now() + 86_400_000 + 1);
+  expect(await name(t, code, org, `p:${participantId}`)).toEqual({ ok: true });
+  const id = (await coOrganizerRows(t, khatma._id))[0]!._id;
+  for (let i = 0; i < 5; i++) {
+    expect(
+      await t.mutation(api.coOrganizers.set, {
+        sessionToken: org.token,
+        inviteCode: code,
+        coOrganizerId: id,
+        ...ALL,
+        settings: i % 2 === 0,
+      }),
+    ).toEqual({ ok: true });
+  }
+});
+
 test("removing or blocking a member ends their co-organizer role", async () => {
   const t = convexTest(schema, modules);
   const { org, code, khatma } = await poolSetup(t);

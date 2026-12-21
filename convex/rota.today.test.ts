@@ -120,7 +120,7 @@ async function tile(t: T, s: Setup, juz: number) {
 
 type Outcome =
   | { ok: true; completed?: boolean }
-  | { error: "not_found" | "closed" | "done" };
+  | { error: "not_found" | "closed" | "done" | "too_many_changes" };
 
 /** Calls one of the organizer's actions; every action's arguments are plain ids. */
 function act(
@@ -608,6 +608,92 @@ async function joinAll(t: T) {
     }
   });
 }
+
+test("reassigning stops at the khatma's hourly limit, for all its organizers together", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const a = await add(t, s, 4);
+  const b = await add(t, s, 5);
+  await joinAll(t);
+  await startDay(t, s);
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "rotaReassignsPerKhatmaPerHour",
+      value: 3,
+      updatedAt: 0,
+    }),
+  );
+  const { readId } = await tile(t, s, 4);
+  const outbox = () => t.run((ctx) => ctx.db.query("rotaOutbox").collect());
+  for (const to of [b, a, b]) {
+    expect(await act(t, s, "reassign", { readId, participantId: to })).toEqual({
+      ok: true,
+    });
+  }
+  const queued = (await outbox()).length;
+  expect(await act(t, s, "reassign", { readId, participantId: a })).toEqual({
+    error: "too_many_changes",
+  });
+  // Refused before anything was queued, and the juz' stays with its last reader.
+  expect((await outbox()).length).toBe(queued);
+  expect((await tile(t, s, 4)).readerId).toBe(b);
+
+  vi.setSystemTime(NOW + 3_600_000 + 1);
+  expect(await act(t, s, "reassign", { readId, participantId: a })).toEqual({
+    ok: true,
+  });
+});
+
+test("marking read and unread share one hourly limit", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  await add(t, s, 4);
+  await joinAll(t);
+  await startDay(t, s);
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "rotaMarksPerKhatmaPerHour",
+      value: 4,
+      updatedAt: 0,
+    }),
+  );
+  const { readId } = await tile(t, s, 4);
+  for (const name of [
+    "markDone",
+    "markNotDone",
+    "markDone",
+    "markNotDone",
+  ] as const) {
+    expect(await act(t, s, name, { readId })).toMatchObject({ ok: true });
+  }
+  expect(await act(t, s, "markDone", { readId })).toEqual({
+    error: "too_many_changes",
+  });
+  expect((await tile(t, s, 4)).state).not.toBe("done");
+});
+
+test("someone who isn't an organizer can't spend the khatma's limit", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  await add(t, s, 4);
+  await joinAll(t);
+  await startDay(t, s);
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "rotaMarksPerKhatmaPerHour",
+      value: 30,
+      updatedAt: 0,
+    }),
+  );
+  const stranger = await person(t, "غريب");
+  const { readId } = await tile(t, s, 4);
+  for (let i = 0; i < 40; i++) {
+    await expect(
+      act(t, s, "markDone", { readId }, stranger.token),
+    ).rejects.toThrow(/forbidden/);
+  }
+  expect(await act(t, s, "markDone", { readId })).toMatchObject({ ok: true });
+});
 
 test("an unread tile says whether the reader answered «ليس بعد»; a done one has no answer", async () => {
   const t = convexTest(schema, modules);

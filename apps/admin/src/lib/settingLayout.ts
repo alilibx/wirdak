@@ -126,6 +126,7 @@ export const SETTING_LAYOUT: Record<
         "poolActionsPerPersonPerMinute",
         "nameChangesPerPersonPerHour",
         "maxCoOrganizers",
+        "coOrganizerNamesPerKhatmaPerDay",
       ],
     },
     {
@@ -183,7 +184,12 @@ export const SETTING_LAYOUT: Record<
     },
     {
       section: "rotaLimits",
-      keys: ["rotaMaxActivePerOrganizer", "rotaMaxSlotsPerPerson"],
+      keys: [
+        "rotaMaxActivePerOrganizer",
+        "rotaMaxSlotsPerPerson",
+        "rotaReassignsPerKhatmaPerHour",
+        "rotaMarksPerKhatmaPerHour",
+      ],
     },
     {
       section: "rotaMiss",

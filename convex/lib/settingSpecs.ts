@@ -223,6 +223,13 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
   rotaAssignDuringQuiet: { kind: "bool", group: "rota" },
   rotaMaxActivePerOrganizer: { kind: "int", min: 1, max: 20, group: "rota" },
   rotaMaxSlotsPerPerson: { kind: "int", min: 1, max: 30, group: "rota" },
+  rotaReassignsPerKhatmaPerHour: {
+    kind: "int",
+    min: 1,
+    max: 1000,
+    group: "rota",
+  },
+  rotaMarksPerKhatmaPerHour: { kind: "int", min: 30, max: 5000, group: "rota" },
   // 0 is never; 1 would stop someone with no warning before it.
   rotaMissStopCount: {
     kind: "int",
@@ -237,6 +244,12 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
   organizerLateMarkOn: { kind: "bool", group: "rota" },
   coOrganizersOn: { kind: "bool", group: "switches" },
   maxCoOrganizers: { kind: "int", min: 1, max: 20, group: "limits" },
+  coOrganizerNamesPerKhatmaPerDay: {
+    kind: "int",
+    min: 1,
+    max: 100,
+    group: "limits",
+  },
   coOrganizerDefaultReadings: { kind: "bool", group: "switches" },
   coOrganizerDefaultPeople: { kind: "bool", group: "switches" },
   coOrganizerDefaultSettings: { kind: "bool", group: "switches" },

@@ -107,6 +107,10 @@ export const SETTING_DEFAULTS = {
   /** active (not archived) rota khatmas one organizer may have */
   rotaMaxActivePerOrganizer: 2,
   rotaMaxSlotsPerPerson: 3,
+  /** a juz' given to someone else today, by any organizer of one khatma: each sends WhatsApp messages */
+  rotaReassignsPerKhatmaPerHour: 60,
+  /** a juz' marked read or unread from the app, by any organizer of one khatma */
+  rotaMarksPerKhatmaPerHour: 300,
   /**
    * reading days in a row with a juz' unread that stop a reader's messages, 0 for never;
    * the reader is warned at the two before. Each khatma can choose its own.
@@ -124,6 +128,8 @@ export const SETTING_DEFAULTS = {
   coOrganizersOn: true,
   /** co-organizers per khatma */
   maxCoOrganizers: 5,
+  /** naming someone a co-organizer pushes them a note, so each khatma names only so many a day */
+  coOrganizerNamesPerKhatmaPerDay: 10,
   /** starting values of the permission switches when someone is named */
   coOrganizerDefaultReadings: true,
   coOrganizerDefaultPeople: true,
