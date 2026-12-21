@@ -552,3 +552,143 @@ describe("useVerification: resume from storage", () => {
     expect(m.queryCalls).toContainEqual(["verification:status", "skip"]);
   });
 });
+
+describe("useVerification: a typed number", () => {
+  const PHONE_START = {
+    verificationId: "v2",
+    secret: "sec2",
+    maskedPhone: "+971 50 ••• 4567",
+  };
+
+  async function typed(phone = "050 123 4567", country = "AE") {
+    reply(200, PHONE_START);
+    const hook = renderHook(() => useVerification({ kind: "signin" }));
+    await act(async () => {
+      await hook.result.current.startByPhone(phone, country);
+    });
+    return hook;
+  }
+
+  it("posts the number, the country and the client key; no WhatsApp window opens", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1_000_000);
+    const { result } = await typed();
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://x.convex.site/api/verification/phone");
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({ phone: "050 123 4567", country: "AE" });
+    expect(typeof body.clientKey).toBe("string");
+    expect(open).not.toHaveBeenCalled();
+    // Straight to the PIN, before the live status even answers.
+    expect(result.current.step).toBe("pin");
+    expect(result.current.via).toBe("phone");
+    expect(result.current.resendAt).toBe(1_000_000 + 60_000);
+  });
+
+  it("saves the attempt as a typed-number one, and never the number", async () => {
+    await typed();
+    const saved = localStorage.getItem(STORE) ?? "";
+    expect(JSON.parse(saved)).toMatchObject({
+      verificationId: "v2",
+      secret: "sec2",
+      via: "phone",
+      intent: { kind: "signin" },
+    });
+    expect(saved).not.toContain("123");
+  });
+
+  it("a refused number stays on the start step and says why", async () => {
+    for (const [status, error] of [
+      [400, "invalid_phone"],
+      [429, "rate_limited"],
+      [502, "send_failed"],
+      [403, "phone_signin_off"],
+    ] as const) {
+      reply(status, { error });
+      const { result, unmount } = renderHook(() => useVerification());
+      await act(async () => {
+        await result.current.startByPhone("12", "AE");
+      });
+      expect(result.current.step).toBe("start");
+      expect(result.current.error).toBe(t.verify.errors[error]);
+      expect(localStorage.getItem(STORE)).toBeNull();
+      unmount();
+    }
+  });
+
+  it("a network failure stays on the start step too", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    const { result } = renderHook(() => useVerification());
+    await act(async () => {
+      await result.current.startByPhone("0501234567", "AE");
+    });
+    expect(result.current.step).toBe("start");
+    expect(result.current.error).toBe(t.verify.errors.network);
+  });
+
+  it("a PIN for a new number moves on to the name, then the claim signs in", async () => {
+    const { result, rerender } = await typed();
+    setStatus("needs_pin", PHONE_START.maskedPhone);
+    rerender();
+    m.confirmPin.mockImplementationOnce(async () => {
+      setStatus("matched", PHONE_START.maskedPhone);
+      return { error: "name_required" };
+    });
+    await act(async () => {
+      await result.current.submitPin("123456");
+    });
+    rerender();
+    expect(result.current.step).toBe("confirm");
+    expect(result.current.error).toBeNull();
+
+    m.claim.mockImplementationOnce(async () => {
+      setStatus("claimed", PHONE_START.maskedPhone);
+      return { sessionToken: "tok" };
+    });
+    await act(async () => {
+      await result.current.confirm("أم يوسف");
+    });
+    expect(m.claim).toHaveBeenCalledWith(
+      expect.objectContaining({ verificationId: "v2", displayName: "أم يوسف" }),
+    );
+    expect(getSessionToken()).toBe("tok");
+    expect(result.current.step).toBe("done");
+  });
+
+  it("resend asks for a new code to the same number; reset forgets it", async () => {
+    const { result } = await typed("0501234567", "AE");
+    reply(200, { ...PHONE_START, verificationId: "v3" });
+    await act(async () => {
+      await result.current.resend();
+    });
+    const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      phone: "0501234567",
+      country: "AE",
+    });
+    expect(JSON.parse(localStorage.getItem(STORE) ?? "{}")).toMatchObject({
+      verificationId: "v3",
+    });
+
+    act(() => result.current.reset());
+    expect(result.current.resendAt).toBeNull();
+    expect(result.current.via).toBe("whatsapp");
+  });
+
+  it("after a reload the attempt resumes at the PIN, without a resend (the number isn't kept)", () => {
+    localStorage.setItem(
+      STORE,
+      JSON.stringify({
+        verificationId: "v2",
+        secret: "sec2",
+        expiresAt: Date.now() + 60_000,
+        via: "phone",
+      }),
+    );
+    setStatus("needs_pin", PHONE_START.maskedPhone);
+    const { result } = renderHook(() => useVerification());
+    expect(result.current.step).toBe("pin");
+    expect(result.current.via).toBe("phone");
+    expect(result.current.resendAt).toBeNull();
+  });
+});

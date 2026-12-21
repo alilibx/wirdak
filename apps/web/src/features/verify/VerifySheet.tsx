@@ -15,6 +15,7 @@ import { WhatsAppIcon } from "../../components/WhatsAppIcon";
 import { t } from "../../i18n/ar";
 import { formatDate } from "../../lib/format";
 import { useSessionToken } from "../../lib/session";
+import { countries, countryName, defaultCountry } from "./countries";
 import type { VerifyIntent } from "./progress";
 import { useVerification } from "./useVerification";
 
@@ -56,6 +57,8 @@ type FlowOptions = {
   startLabel?: string;
   /** The first step's line on why we ask; a page that already says so leaves it out. */
   showIntro?: boolean;
+  /** Also offer typing a number and getting a code on WhatsApp. */
+  phone?: boolean;
 };
 
 /**
@@ -67,6 +70,7 @@ export function useVerifyFlow({
   onVerified,
   startLabel = t.verify.start,
   showIntro = true,
+  phone = false,
 }: FlowOptions): {
   v: ReturnType<typeof useVerification>;
   body: ReactNode;
@@ -123,7 +127,12 @@ export function useVerifyFlow({
     body: (
       <div ref={body}>
         {v.step === "start" && (
-          <StartStep v={v} label={startLabel} showIntro={showIntro} />
+          <StartStep
+            v={v}
+            label={startLabel}
+            showIntro={showIntro}
+            phone={phone}
+          />
         )}
         {v.step === "waiting" && <WaitingStep v={v} />}
         {v.step === "confirm" && <ConfirmStep v={v} />}
@@ -142,28 +151,41 @@ function StartStep({
   v,
   label,
   showIntro,
-}: StepProps & { label: string; showIntro: boolean }) {
+  phone,
+}: StepProps & { label: string; showIntro: boolean; phone: boolean }) {
+  // An error belongs under the way the person just tried.
+  const [tried, setTried] = useState<"whatsapp" | "phone">("whatsapp");
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    setTried("whatsapp");
     void v.start();
   };
   return (
-    <form onSubmit={onSubmit} noValidate>
-      {showIntro && <p className={hint}>{t.verify.intro}</p>}
-      {v.error && (
-        <p role="alert" className={errorText}>
-          {v.error}
+    <div>
+      <form onSubmit={onSubmit} noValidate>
+        {showIntro && <p className={hint}>{t.verify.intro}</p>}
+        {v.error && tried === "whatsapp" && (
+          <p role="alert" className={errorText}>
+            {v.error}
+          </p>
+        )}
+        <div className={`${showIntro ? "mt-5" : ""} grid gap-3`}>
+          <Button variant="whatsapp" type="submit" disabled={v.busy}>
+            <WhatsAppIcon />
+            {v.busy && !v.sendingCode ? t.verify.starting : label}
+          </Button>
+        </div>
+        <p className="mt-3.5 rounded-xl bg-paper-2 p-3 text-base leading-relaxed">
+          {t.verify.startHint}
         </p>
+      </form>
+      {phone && (
+        <PhoneForm
+          v={v}
+          error={tried === "phone" ? v.error : null}
+          onTry={() => setTried("phone")}
+        />
       )}
-      <div className={`${showIntro ? "mt-5" : ""} grid gap-3`}>
-        <Button variant="whatsapp" type="submit" disabled={v.busy}>
-          <WhatsAppIcon />
-          {v.busy ? t.verify.starting : label}
-        </Button>
-      </div>
-      <p className="mt-3.5 rounded-xl bg-paper-2 p-3 text-base leading-relaxed">
-        {t.verify.startHint}
-      </p>
       {/* A static page outside the SPA, so a plain link (a router Link would show NotFound).
           A new tab keeps the sheet and the typed name. */}
       <a
@@ -174,6 +196,84 @@ function StartStep({
       >
         {t.verify.privacy}
       </a>
+    </div>
+  );
+}
+
+/**
+ * The other way in, for a phone or computer without WhatsApp on it: the number, and a code sent
+ * to it on WhatsApp. The country starts where the phone's clock says it is.
+ */
+function PhoneForm({
+  v,
+  error,
+  onTry,
+}: StepProps & { error: string | null; onTry: () => void }) {
+  const [country, setCountry] = useState(() =>
+    defaultCountry(Intl.DateTimeFormat().resolvedOptions().timeZone),
+  );
+  const [phone, setPhone] = useState("");
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    onTry();
+    if (phone.trim() === "") return;
+    void v.startByPhone(phone, country);
+  };
+  return (
+    <form onSubmit={onSubmit} noValidate className="mt-5">
+      <div
+        aria-hidden="true"
+        className="flex items-center gap-3 text-base text-ink-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line"
+      >
+        {t.verify.or}
+      </div>
+      <fieldset className="mt-4">
+        <legend className="font-semibold">{t.verify.phoneLabel}</legend>
+        <div className="mt-2 grid gap-2.5">
+          <label htmlFor="verify-country" className="sr-only">
+            {t.verify.countryLabel}
+          </label>
+          <select
+            id="verify-country"
+            value={country}
+            onChange={(event) => setCountry(event.target.value)}
+            className="min-h-14 w-full rounded-ui border-2 border-field-line bg-field px-3 text-ink"
+          >
+            {countries().map((c) => (
+              <option key={c.code} value={c.code}>
+                {`${countryName(c.code)} \u200E+${c.dial}`}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="verify-phone" className="sr-only">
+            {t.verify.phoneInputLabel}
+          </label>
+          <input
+            id="verify-phone"
+            type="tel"
+            dir="ltr"
+            inputMode="tel"
+            autoComplete="tel"
+            maxLength={30}
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            placeholder={t.verify.phoneInputLabel}
+            aria-invalid={error !== null}
+            aria-describedby={error ? "verify-phone-error" : undefined}
+            className="min-h-14 w-full rounded-ui border-2 border-field-line bg-field px-4 text-start text-ink placeholder:text-end"
+          />
+        </div>
+      </fieldset>
+      {error && (
+        <p id="verify-phone-error" role="alert" className={errorText}>
+          {error}
+        </p>
+      )}
+      <div className="mt-3 grid gap-3">
+        <Button type="submit" disabled={v.busy}>
+          {v.sendingCode ? t.verify.phoneSending : t.verify.phoneSubmit}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -274,13 +374,16 @@ function ConfirmStep({ v }: StepProps) {
         <Button type="submit" disabled={v.busy}>
           {t.verify.yes}
         </Button>
-        <Button
-          variant="ghost"
-          disabled={v.busy}
-          onClick={() => void v.notMe()}
-        >
-          {t.verify.notMe}
-        </Button>
+        {/* A typed number already proved itself with the PIN. */}
+        {v.via === "whatsapp" && (
+          <Button
+            variant="ghost"
+            disabled={v.busy}
+            onClick={() => void v.notMe()}
+          >
+            {t.verify.notMe}
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -347,7 +450,7 @@ function PinStep({ v }: StepProps) {
         {t.verify.pinTitle}
       </h3>
       <p className={hint}>
-        {t.verify.pinHint}
+        {v.via === "phone" ? t.verify.pinHintPhone : t.verify.pinHint}
         {v.maskedPhone && (
           <>
             {" "}
@@ -412,7 +515,41 @@ function PinStep({ v }: StepProps) {
           {t.verify.pinSubmit}
         </Button>
       </div>
+      {v.resendAt !== null && <Resend v={v} at={v.resendAt} />}
     </form>
+  );
+}
+
+/** «0:48»: minutes and seconds, in Western digits. */
+function clock(ms: number): string {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** A new code to the typed number, a minute after the last one. */
+function Resend({ v, at }: StepProps & { at: number }) {
+  const [now, setNow] = useState(Date.now);
+  const waiting = now < at;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+  return waiting ? (
+    <p className="mt-4 text-center text-base text-ink-soft">
+      {t.verify.resendIn(clock(at - now))}
+    </p>
+  ) : (
+    <div className="mt-3 text-center">
+      <button
+        type="button"
+        disabled={v.busy}
+        onClick={() => void v.resend()}
+        className="inline-flex min-h-11 items-center font-medium text-green underline underline-offset-4"
+      >
+        {t.verify.resend}
+      </button>
+    </div>
   );
 }
 

@@ -25,7 +25,7 @@ export type Step =
 
 type ErrorCode = keyof typeof t.verify.errors;
 type Phase = null | "pin" | "devices" | "done" | "error";
-type Busy = null | "start" | "claim" | "pin" | "notMe" | "signOut";
+type Busy = null | "start" | "phone" | "claim" | "pin" | "notMe" | "signOut";
 
 /** Verification codes and PINs both live 10 minutes. */
 const TTL_MS = 10 * 60_000;
@@ -38,6 +38,25 @@ const START_ERRORS: ReadonlySet<string> = new Set([
   "maintenance",
   "whatsapp_not_configured",
 ]);
+
+/** What a typed-number start can answer. Each keeps the start step, so the person can fix it or use the button. */
+const PHONE_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_phone",
+  "rate_limited",
+  "maintenance",
+  "whatsapp_not_configured",
+  "phone_signin_off",
+  "send_failed",
+]);
+
+/** A new code to the same number, no sooner than this after the last. */
+export const RESEND_AFTER_MS = 60_000;
+
+type PhoneStartResponse = {
+  verificationId: string;
+  secret: string;
+  maskedPhone: string;
+};
 
 type StartResponse = {
   verificationId: string;
@@ -73,6 +92,12 @@ export function useVerification(intent?: VerifyIntent) {
   const [errorCode, setErrorCode] = useState<ErrorCode | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [opened, setOpened] = useState(false);
+  // The number typed in this tab, for "send again". Kept in memory only, never stored.
+  const [typed, setTyped] = useState<{
+    phone: string;
+    country: string;
+  } | null>(null);
+  const [resendAt, setResendAt] = useState<number | null>(null);
   const busyRef = useRef(false);
 
   const live = useQuery(
@@ -225,6 +250,57 @@ export function useVerification(intent?: VerifyIntent) {
     });
   }
 
+  /**
+   * Sends a PIN to a typed number (`country` reads one without `+`). An answer the person can act
+   * on stays on the start step and says why; a sent code goes straight to the PIN.
+   */
+  async function startByPhone(phone: string, country: string): Promise<void> {
+    await run(
+      "phone",
+      async () => {
+        setErrorCode(null);
+        const res = await fetch(`${convexSiteUrl()}/api/verification/phone`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clientKey: getClientKey(), phone, country }),
+        });
+        const body = (await res.json().catch(() => null)) as
+          (Partial<PhoneStartResponse> & { error?: string }) | null;
+        if (
+          !res.ok ||
+          !body ||
+          typeof body.verificationId !== "string" ||
+          typeof body.secret !== "string"
+        ) {
+          const reason = body?.error ?? "";
+          setErrorCode(
+            PHONE_ERRORS.has(reason) ? (reason as ErrorCode) : "generic",
+          );
+          return;
+        }
+        setTyped({ phone, country });
+        setResendAt(Date.now() + RESEND_AFTER_MS);
+        const progress: Progress = {
+          verificationId: body.verificationId,
+          secret: body.secret,
+          expiresAt: Date.now() + TTL_MS,
+          via: "phone",
+          ...(intentRef.current ? { intent: intentRef.current } : {}),
+        };
+        saveProgress(progress);
+        setSaved(progress);
+        setPhase("pin");
+      },
+      () => setErrorCode("network"),
+    );
+  }
+
+  /** A new code to the number typed in this tab, as a new attempt. */
+  async function resend(): Promise<void> {
+    if (typed === null) return;
+    await startByPhone(typed.phone, typed.country);
+  }
+
   // A thrown call keeps the attempt and its step; the user taps again.
   const keepStep = () => setErrorCode("network");
 
@@ -292,6 +368,8 @@ export function useVerification(intent?: VerifyIntent) {
           return finish(res.sessionToken, res.otherSessions);
         }
         if (res.error === "wrong_pin") return setErrorCode("wrong_pin");
+        // The PIN proved a number with no account: its name comes next, on the confirm step.
+        if (res.error === "name_required") return setPhase(null);
         fail(res.error);
       },
       keepStep,
@@ -336,6 +414,8 @@ export function useVerification(intent?: VerifyIntent) {
     setErrorCode(null);
     setBusy(null);
     setOpened(false);
+    setTyped(null);
+    setResendAt(null);
   }
 
   return {
@@ -346,9 +426,17 @@ export function useVerification(intent?: VerifyIntent) {
     errorCode: code,
     canRetry: step === "error" && code !== null && !NO_RETRY.has(code),
     busy: busy !== null,
+    /** A code is on its way to a typed number. */
+    sendingCode: busy === "phone",
     waUrl: saved?.waUrl ?? null,
     opened,
+    /** How this attempt started: by typing a number, or with the WhatsApp message. */
+    via: saved?.via === "phone" ? ("phone" as const) : ("whatsapp" as const),
+    /** When "send again" opens; `null` when this tab can't (after a reload, it doesn't know the number). */
+    resendAt: typed === null ? null : resendAt,
     start,
+    startByPhone,
+    resend,
     confirm,
     notMe,
     submitPin,

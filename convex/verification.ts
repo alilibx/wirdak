@@ -32,17 +32,20 @@ import { refreshPhone } from "./lib/directory";
 import { getSetting } from "./lib/settings";
 import { bumpCounter, dubaiDay, signInKey } from "./lib/stats";
 import { insertSession } from "./sessions";
+import type { CountryCode } from "libphonenumber-js/min";
 import {
   cleanDisplayName,
   DISPLAY_NAME_INPUT_MAX,
   maskPhone,
   normalizeDigits,
+  normalizePhone,
 } from "./lib/text";
 import {
   env,
   isDev,
   MAX_SCANNED_TEXT,
   sendPin,
+  sendPinTemplate,
   sendSignInAlert,
   verificationMessage,
   whatsappConfigured,
@@ -420,6 +423,162 @@ export const createPending = internalMutation({
 });
 
 // ---------------------------------------------------------------------------
+// Start by a typed number: the PIN goes to it first, and the number gives its name after.
+
+const MAX_TYPED_PHONE = 40;
+const COUNTRY_RE = /^[A-Z]{2}$/;
+
+type PhoneStartError =
+  | "invalid_phone"
+  | "rate_limited"
+  | "maintenance"
+  | "whatsapp_not_configured"
+  | "phone_signin_off"
+  | "send_failed";
+
+export type PhoneStartResult =
+  | {
+      verificationId: Id<"verifications">;
+      secret: string;
+      maskedPhone: string;
+    }
+  | { error: PhoneStartError };
+
+/** A typed number in E.164, read as a number of `country` when it has no `+`; `null` if it isn't one. */
+function typedPhone(raw: string, country: string | undefined): string | null {
+  const home =
+    country !== undefined && COUNTRY_RE.test(country)
+      ? (country as CountryCode)
+      : undefined;
+  try {
+    return normalizePhone(raw.slice(0, MAX_TYPED_PHONE), home);
+  } catch {
+    // An unknown country code: the same as a number that isn't one.
+    return null;
+  }
+}
+
+/**
+ * Sends a sign-in PIN to a number the person typed. The verification starts at `needs_pin`: the
+ * PIN is the proof the number is theirs. A returning number signs in with it; a new one gives its
+ * name next (`confirmPin` answers `name_required`, then `claim`). A blocked number gets the same
+ * answer and no message, so the page never tells anyone which numbers are blocked.
+ */
+export const startByPhoneInternal = internalAction({
+  args: {
+    phone: v.string(),
+    country: v.optional(v.string()),
+    clientKey: v.string(),
+    ip: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, args): Promise<PhoneStartResult> => {
+    if (!isDev() && !whatsappConfigured()) {
+      return { error: "whatsapp_not_configured" };
+    }
+    const phone = typedPhone(args.phone, args.country);
+    if (phone === null) return { error: "invalid_phone" };
+    const pin = randomPin();
+    const secret = randomToken(32);
+    const res = await ctx.runMutation(internal.verification.createByPhone, {
+      phone,
+      pinHash: await sha256Hex(pin),
+      secretHash: await sha256Hex(secret),
+      code: randomCode(CODE_LENGTH),
+      clientKey: args.clientKey,
+      ip: args.ip,
+    });
+    if ("error" in res) return res;
+    if (res.send && (await sendPinTemplate(phone, pin)) === "refused") {
+      // Nothing went out, so nothing can come back: close it, and the page says so.
+      await ctx.runMutation(internal.verification.dropUnsent, {
+        verificationId: res.verificationId,
+      });
+      return { error: "send_failed" };
+    }
+    return {
+      verificationId: res.verificationId,
+      secret,
+      maskedPhone: maskPhone(phone),
+    };
+  },
+});
+
+export const createByPhone = internalMutation({
+  args: {
+    phone: v.string(),
+    pinHash: v.string(),
+    secretHash: v.string(),
+    /** Never matched: a typed-number sign-in is never `pending`, and only `pending` codes are. */
+    code: v.string(),
+    clientKey: v.string(),
+    ip: v.union(v.string(), v.null()),
+  },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<
+    | { verificationId: Id<"verifications">; send: boolean }
+    | { error: "maintenance" | "rate_limited" | "phone_signin_off" }
+  > => {
+    if (!(await getSetting(ctx, "phoneSignInOn"))) {
+      return { error: "phone_signin_off" };
+    }
+    if (await getSetting(ctx, "maintenanceMode")) {
+      return { error: "maintenance" };
+    }
+    const clientKey = (
+      await sha256Hex(args.clientKey.slice(0, MAX_CLIENT_KEY))
+    ).slice(0, 32);
+    // The site's start limits, and one per number: each code is a paid message to someone who
+    // may not have asked for it.
+    const buckets = await siteStartBuckets(ctx, clientKey, args.ip);
+    buckets.push({
+      key: `phoneCode:${args.phone}`,
+      limit: await getSetting(ctx, "phoneCodesPerPhonePerHour"),
+      windowMs: HOUR_MS,
+    });
+    if (!(await checkRateLimits(ctx, buckets))) {
+      return { error: "rate_limited" };
+    }
+
+    const person = await personByPhone(ctx, args.phone);
+    const now = Date.now();
+    const expiresAt = now + (await getSetting(ctx, "verificationTtlMs"));
+    const verificationId = await ctx.db.insert("verifications", {
+      codeNormalized: args.code,
+      secretHash: args.secretHash,
+      displayName: "",
+      status: "needs_pin",
+      phone: args.phone,
+      pinHash: args.pinHash,
+      pinAttempts: 0,
+      ...(person ? { existingPersonId: person._id } : {}),
+      returnPath: "/",
+      createdAt: now,
+      expiresAt,
+    });
+    await ctx.scheduler.runAt(expiresAt, internal.verification.expire, {
+      verificationId,
+    });
+    await bumpCounter(ctx, signInKey(dubaiDay(now), "started"));
+    return {
+      verificationId,
+      send: !(await isBlocked(ctx, args.phone)),
+    };
+  },
+});
+
+/** A typed-number sign-in whose PIN Graph refused: nothing went out, so it closes. */
+export const dropUnsent = internalMutation({
+  args: { verificationId: v.id("verifications") },
+  handler: async (ctx, { verificationId }) => {
+    const doc = await ctx.db.get(verificationId);
+    if (doc?.status !== "needs_pin") return;
+    await ctx.db.patch(doc._id, { status: "expired", pinHash: undefined });
+  },
+});
+
+// ---------------------------------------------------------------------------
 // Status, reject, expire
 
 export const status = query({
@@ -702,11 +861,16 @@ export const confirmPinInternal = internalMutation({
       await ctx.db.patch(existing._id, { verifiedAt: now, lastSeenAt: now });
       await linkCoOrganizerRoles(ctx, (await ctx.db.get(existing._id))!);
     }
-    // The account was deleted since the message came. Without a name to start
-    // a new one, the person begins again and goes the new-number way.
+    // No account on the number: a typed number that is new, or an account
+    // deleted since the message came. The PIN proved the number, so it goes on
+    // the new-number way: `matched`, with a fresh window to give its name in.
     if (!existing && doc.displayName === "") {
-      await ctx.db.patch(doc._id, { status: "expired", pinHash: undefined });
-      return { kind: "expired" };
+      await ctx.db.patch(doc._id, {
+        status: "matched",
+        pinHash: undefined,
+        expiresAt: await freshExpiry(ctx, doc._id),
+      });
+      return { kind: "name_required" };
     }
     const personId =
       existing?._id ??
@@ -786,7 +950,9 @@ export const confirmPin = action({
     args,
   ): Promise<
     | { sessionToken: string; otherSessions: number }
-    | { error: "wrong_pin" | "too_many_attempts" | "expired" }
+    | {
+        error: "wrong_pin" | "too_many_attempts" | "expired" | "name_required";
+      }
   > => {
     const tokens = await newSessionTokens();
     const deviceLabel = cleanDeviceLabel(args.deviceLabel);
@@ -813,6 +979,7 @@ export const confirmPin = action({
         };
       case "wrong_pin":
       case "too_many_attempts":
+      case "name_required":
         return { error: res.kind };
       default:
         return { error: "expired" };

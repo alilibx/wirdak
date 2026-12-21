@@ -17,6 +17,8 @@ export const SETTING_DEFAULTS = {
   /** looser than per-client: carrier NAT and shared home Wi-Fi put many people on one IP */
   verifyStartPerIpPer10Min: 30,
   verifyPerPhonePerHour: 10,
+  /** sign-in codes sent to a typed number, per number; each is a paid authentication message */
+  phoneCodesPerPhonePerHour: 3,
   verifyGlobalPerMinute: 120,
   /** take, finish, undo, release combined */
   poolActionsPerPersonPerMinute: 10,
@@ -52,6 +54,11 @@ export const SETTING_DEFAULTS = {
   cheerShowJuz: false,
   /** the WhatsApp alert to a member on each sign-in; the admin panel's alert stays on */
   signInAlertOn: true,
+  /**
+   * signing in by typing a number, with the code sent as `wirdak_pin`; off until Meta has
+   * approved that template, since a number that never messaged us gets nothing else
+   */
+  phoneSignInOn: false,
   organizerInactiveMs: 30 * DAY,
   successorActiveMs: 7 * DAY,
   /** how long a cleared note is kept after it was cleared */

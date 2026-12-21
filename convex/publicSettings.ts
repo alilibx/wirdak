@@ -10,5 +10,6 @@ export const get = query({
     maintenanceMessage: await getSetting(ctx, "maintenanceMessage"),
     minClientVersion: await getSetting(ctx, "minClientVersion"),
     rotaStartNextDay: await getSetting(ctx, "rotaStartNextDay"),
+    phoneSignInOn: await getSetting(ctx, "phoneSignInOn"),
   }),
 });

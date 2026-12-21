@@ -31,6 +31,7 @@ const DEV_ORIGIN = "http://localhost:5173";
 const MAX_START_BODY = 4096;
 const MAX_CLIENT_KEY = 200;
 const MAX_IP = 64;
+const MAX_TYPED_PHONE = 40;
 
 function allowedOrigin(origin: string): boolean {
   const site = siteUrl();
@@ -186,6 +187,93 @@ http.route({
     });
     if ("error" in res) {
       return json(START_ERROR_STATUS[res.error], { error: res.error }, headers);
+    }
+    return json(200, res, headers);
+  }),
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/verification/phone: the PIN to a typed number, for the same site.
+
+const PHONE_START_ERROR_STATUS = {
+  invalid_phone: 400,
+  rate_limited: 429,
+  maintenance: 503,
+  whatsapp_not_configured: 503,
+  phone_signin_off: 403,
+  send_failed: 502,
+} as const;
+
+http.route({
+  path: "/api/verification/phone",
+  method: "OPTIONS",
+  handler: httpAction(async (_ctx, req) => {
+    const origin = req.headers.get("Origin");
+    if (origin === null || !allowedOrigin(origin)) {
+      return new Response(null, { status: 403, headers: corsHeaders(null) });
+    }
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...corsHeaders(origin),
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Max-Age": "86400",
+      },
+    });
+  }),
+});
+
+http.route({
+  path: "/api/verification/phone",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const origin = req.headers.get("Origin");
+    if (origin !== null && !allowedOrigin(origin)) {
+      return json(403, { error: "forbidden_origin" }, corsHeaders(null));
+    }
+    const headers = corsHeaders(origin);
+
+    const raw = await readCappedText(req, MAX_START_BODY);
+    if (raw === null) return json(413, { error: "too_large" }, headers);
+    let body: unknown;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      body = null;
+    }
+    const { phone, country, clientKey } = (body ?? {}) as Record<
+      string,
+      unknown
+    >;
+    if (
+      typeof phone !== "string" ||
+      typeof clientKey !== "string" ||
+      (country !== undefined && typeof country !== "string") ||
+      phone.length > MAX_TYPED_PHONE ||
+      clientKey.length === 0 ||
+      clientKey.length > MAX_CLIENT_KEY
+    ) {
+      return json(400, { error: "bad_request" }, headers);
+    }
+
+    const res = await ctx.runAction(
+      internal.verification.startByPhoneInternal,
+      {
+        phone,
+        clientKey,
+        ip: await callerIp(ctx, req),
+        ...(typeof country === "string"
+          ? { country: country.slice(0, 2) }
+          : {}),
+      },
+    );
+    if ("error" in res) {
+      return json(
+        PHONE_START_ERROR_STATUS[res.error],
+        { error: res.error },
+        headers,
+      );
     }
     return json(200, res, headers);
   }),
