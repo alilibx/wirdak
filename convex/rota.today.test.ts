@@ -1279,3 +1279,78 @@ test("a tile says whether its juz' was given to someone else", async () => {
   const after = (await today(t, s))!;
   expect(after.tiles.find((x) => x.juz === 8)!.givenAway).toBe(true);
 });
+
+test("the organizer's unread list and summary follow the day's marks, and an earlier day's go", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const stranger = await person(t, "ليس منظّماً");
+  await startDay(t, s);
+  const startedAt = await t.run(
+    async (ctx) =>
+      (await ctx.db
+        .query("rotaDays")
+        .withIndex("by_khatma_n", (q) => q.eq("khatmaId", s.khatmaId))
+        .first())!.startedAt,
+  );
+  const note = (
+    kind: "rotaUnread" | "rotaSummary",
+    juz: number[],
+    count: number | null,
+    createdAt: number,
+    personId = s.personId,
+  ) =>
+    t.run((ctx) =>
+      ctx.db.insert("notes", {
+        personId,
+        khatmaId: s.khatmaId,
+        kind,
+        juz,
+        count,
+        until: null,
+        assignmentId: null,
+        roundNumber: null,
+        createdAt,
+        pushedAt: null,
+        clearedAt: null,
+      }),
+    );
+  const all = Array.from({ length: 30 }, (_, i) => i + 1);
+  const unread = await note("rotaUnread", all, null, startedAt);
+  const summary = await note("rotaSummary", [], 0, startedAt);
+  const yesterday = await note("rotaSummary", [1], 22, startedAt - 1);
+  // A copy held by someone who no longer gets readings notes.
+  const notOrganizer = await note(
+    "rotaSummary",
+    [],
+    0,
+    startedAt,
+    stranger.personId,
+  );
+  const get = (id: Id<"notes">) => t.run((ctx) => ctx.db.get(id));
+  const without = (...juz: number[]) => all.filter((j) => !juz.includes(j));
+
+  await act(t, s, "markDone", { readId: (await tile(t, s, 5)).readId });
+  expect(await get(unread)).toMatchObject({
+    juz: without(5),
+    clearedAt: null,
+  });
+  expect(await get(summary)).toMatchObject({ count: 1, juz: [5] });
+  expect((await get(yesterday))?.clearedAt).not.toBeNull();
+  expect((await get(notOrganizer))?.clearedAt).not.toBeNull();
+
+  await act(t, s, "markDone", { readId: (await tile(t, s, 9)).readId });
+  expect(await get(unread)).toMatchObject({ juz: without(5, 9) });
+  expect(await get(summary)).toMatchObject({ count: 2, juz: [5, 9] });
+
+  // An undo puts the juz' back on the list and takes it off the count.
+  await act(t, s, "markNotDone", { readId: (await tile(t, s, 5)).readId });
+  expect(await get(unread)).toMatchObject({ juz: without(9), clearedAt: null });
+  expect(await get(summary)).toMatchObject({ count: 1, juz: [9] });
+
+  // The list goes once nothing is left unread.
+  for (const juz of without(9)) {
+    await act(t, s, "markDone", { readId: (await tile(t, s, juz)).readId });
+  }
+  expect((await get(unread))?.clearedAt).not.toBeNull();
+  expect(await get(summary)).toMatchObject({ count: 30, clearedAt: null });
+});

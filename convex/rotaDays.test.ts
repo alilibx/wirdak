@@ -484,6 +484,66 @@ test("a new unread list or summary clears the organizer's older ones in the khat
   expect(await notes(t, s)).toHaveLength(3);
 });
 
+test("the day's unread list and summary go when the day closes at midnight", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t, {
+    messages: { ...MESSAGES, summary: { at: 1260, on: true } },
+  });
+  await tickAt(t, s, "2027-01-16T08:00");
+  await tickAt(t, s, "2027-01-16T19:00");
+  // Another holder's unread list, which no newer summary replaces.
+  const other = await t.run(async (ctx) => {
+    const personId = await ctx.db.insert("people", {
+      phone: "+971500009999",
+      displayName: "منظّم مساعد",
+      verifiedAt: 1,
+      timeZone: "Asia/Dubai",
+      lastSeenAt: 0,
+    });
+    return ctx.db.insert("notes", {
+      personId,
+      khatmaId: s.khatmaId,
+      kind: "rotaUnread",
+      juz: [3],
+      count: null,
+      until: null,
+      assignmentId: null,
+      roundNumber: null,
+      createdAt: dubai("2027-01-16T19:00"),
+      pushedAt: null,
+      clearedAt: null,
+    });
+  });
+  // Notes of other kinds are not about the day: they stay.
+  await t.run((ctx) =>
+    ctx.db.insert("notes", {
+      personId: s.personId,
+      khatmaId: s.khatmaId,
+      kind: "rotaJoinRequest",
+      name: "سالم",
+      juz: [],
+      count: null,
+      until: null,
+      assignmentId: null,
+      roundNumber: null,
+      createdAt: dubai("2027-01-16T19:00"),
+      pushedAt: null,
+      clearedAt: null,
+    }),
+  );
+  const otherCleared = () =>
+    t.run(async (ctx) => (await ctx.db.get(other))?.clearedAt);
+  await tickAt(t, s, "2027-01-16T21:00");
+  const showing = async () =>
+    (await notes(t, s)).filter((n) => n.clearedAt === null).map((n) => n.kind);
+  expect(await showing()).toEqual(["rotaJoinRequest", "rotaSummary"]);
+  expect(await otherCleared()).toBeNull();
+
+  await tickAt(t, s, "2027-01-17T00:00");
+  expect(await showing()).toEqual(["rotaJoinRequest"]);
+  expect(await otherCleared()).toBe(dubai("2027-01-17T00:00"));
+});
+
 test("no unread list when it is off", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t, {

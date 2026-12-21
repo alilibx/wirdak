@@ -83,6 +83,87 @@ export async function celebrateIfComplete(
   }
 }
 
+/** The organizer notes about one rota day: the unread list and the summary. */
+const DAY_NOTE_KINDS = ["rotaUnread", "rotaSummary"] as const;
+
+/**
+ * Keeps the organizers' unread lists and summaries in step with the open
+ * day's reads, so a note never says something the khatma's page doesn't: a
+ * list names the ajza' still unread (and goes when none is left), a summary
+ * takes the new count. A note from before the day started is an earlier
+ * day's, and a copy whose holder no longer gets readings notes (a
+ * co-organizer who lost the permission) stops following the day: both go.
+ */
+export async function refreshDayNotes(
+  ctx: MutationCtx,
+  dayId: Id<"rotaDays">,
+): Promise<void> {
+  const day = await ctx.db.get(dayId);
+  if (!day || day.closedAt !== null) return;
+  // Most marks come before the day's first note: nothing to read further.
+  const showing = (
+    await Promise.all(
+      DAY_NOTE_KINDS.map((kind) =>
+        ctx.db
+          .query("notes")
+          .withIndex("by_khatma_kind", (q) =>
+            q
+              .eq("khatmaId", day.khatmaId)
+              .eq("kind", kind)
+              .eq("clearedAt", null),
+          )
+          .collect(),
+      ),
+    )
+  ).flat();
+  if (showing.length === 0) return;
+  const khatma = await ctx.db.get(day.khatmaId);
+  if (!khatma) return;
+  const reads = (
+    await ctx.db
+      .query("rotaReads")
+      .withIndex("by_day_juz", (q) => q.eq("dayId", dayId))
+      .collect()
+  ).sort((a, b) => a.juz - b.juz);
+  const unread = reads.filter((r) => r.doneAt === null).map((r) => r.juz);
+  const done = reads.filter((r) => r.doneAt !== null).map((r) => r.juz);
+  const recipients = new Set(
+    (await organizerRecipients(ctx, khatma, "readings")).map((r) => r.personId),
+  );
+  const now = Date.now();
+  for (const note of showing) {
+    if (note.createdAt < day.startedAt || !recipients.has(note.personId)) {
+      await ctx.db.patch(note._id, { clearedAt: now });
+    } else if (note.kind === "rotaSummary") {
+      await ctx.db.patch(note._id, { count: done.length, juz: done });
+    } else {
+      await ctx.db.patch(note._id, {
+        juz: unread,
+        ...(unread.length === 0 ? { clearedAt: now } : {}),
+      });
+    }
+  }
+}
+
+/** A day's unread lists and summaries go when it closes: they were about it alone. */
+async function clearDayNotes(
+  ctx: MutationCtx,
+  khatmaId: Id<"khatmas">,
+): Promise<void> {
+  const now = Date.now();
+  for (const kind of DAY_NOTE_KINDS) {
+    const notes = await ctx.db
+      .query("notes")
+      .withIndex("by_khatma_kind", (q) =>
+        q.eq("khatmaId", khatmaId).eq("kind", kind).eq("clearedAt", null),
+      )
+      .collect();
+    for (const note of notes) {
+      await ctx.db.patch(note._id, { clearedAt: now });
+    }
+  }
+}
+
 /**
  * Whether a day should start now: setup is done, and today is a reading date
  * after the last started day (days only go forward, even if the time zone
@@ -114,6 +195,8 @@ async function startDay(
   today: string,
   now: number,
 ): Promise<Doc<"rotaDays">> {
+  // A day that closed before its notes went with it leaves none behind.
+  await clearDayNotes(ctx, khatma._id);
   const n = (last?.n ?? 0) + 1;
   const number = khatmaNumber(n);
   // A day that starts after a message's time has none of it that day.
@@ -245,7 +328,7 @@ async function clearOlderOrganizerNotes(
   khatma: Doc<"khatmas">,
   personId: Id<"people">,
 ): Promise<void> {
-  for (const kind of ["rotaUnread", "rotaSummary"] as const) {
+  for (const kind of DAY_NOTE_KINDS) {
     await clearNotes(ctx, { khatmaId: khatma._id, personId, kind });
   }
 }
@@ -489,7 +572,7 @@ async function sendCycleMessages(
  * a closed day. (Archiving a khatma closes its open day without them.) A late
  * «أتممت» still counts until `lateUntil`, and the miss count waits for that.
  * A day that closes paused, or with no juz' message sent, doesn't count at all:
- * nobody was asked to reply.
+ * nobody was asked to reply. The organizers' notes about the day go with it.
  */
 async function closeDay(
   ctx: MutationCtx,
@@ -504,6 +587,7 @@ async function closeDay(
   const counts = rota.pausedAt === null && day.juzSentAt !== null;
   const closed = { closedAt: now, lateUntil, settledAt: counts ? null : now };
   await ctx.db.patch(day._id, closed);
+  await clearDayNotes(ctx, khatma._id);
   if (day.number === ROTA_SIZE) await sendCycleMessages(ctx, day);
   return { ...day, ...closed };
 }
