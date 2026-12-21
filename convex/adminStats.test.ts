@@ -212,6 +212,67 @@ test("activeKhatmas skips archived khatmas", async () => {
   expect((await overview(t)).activeKhatmas).toBe(1);
 });
 
+test("rotating khatmas: a read in the last 14 days is active, and counts in today's ajza'", async () => {
+  const t = convexTest(schema, modules);
+  await admin(t);
+  const rota = (doneAt: number | null, archived = false) =>
+    t.run(async (ctx) => {
+      seq++;
+      const personId = await ctx.db.insert("people", {
+        phone: `+97150000${String(seq).padStart(4, "0")}`,
+        displayName: "س",
+        verifiedAt: 0,
+        timeZone: "Asia/Dubai",
+        lastSeenAt: 0,
+      });
+      const khatmaId = await ctx.db.insert("khatmas", {
+        name: null,
+        schedule: "weekly",
+        grace: { value: 2, unit: "days" },
+        creatorPersonId: personId,
+        inviteCode: `k${String(seq).padStart(11, "0")}`,
+        completedRounds: 0,
+        createdAt: 0,
+        kind: "rota",
+        ...(archived ? { archivedAt: NOW } : {}),
+      });
+      const startedAt = doneAt ?? NOW - DAY;
+      const dayId = await ctx.db.insert("rotaDays", {
+        khatmaId,
+        n: 1,
+        number: 1,
+        cycle: 1,
+        date: "2026-10-20",
+        startedAt,
+        closesAt: startedAt + DAY,
+        completedAt: null,
+        closedAt: null,
+        unreadSentAt: null,
+        summarySentAt: null,
+      });
+      await ctx.db.insert("rotaReads", {
+        dayId,
+        khatmaId,
+        juz: 1,
+        slot: 1,
+        holderId: null,
+        readerId: null,
+        doneAt,
+        doneByOrganizer: false,
+        reassignedAt: null,
+      });
+    });
+  await rota(NOW - HOUR);
+  await rota(NOW - 3 * DAY);
+  await rota(NOW - 20 * DAY);
+  await rota(null);
+  await rota(NOW - HOUR, true);
+
+  const o = await overview(t);
+  expect(o.activeKhatmas).toBe(2);
+  expect(o.ajzaToday).toBe(2);
+});
+
 test("stalled khatmas: an open current round, a member, and 14 quiet days", async () => {
   const t = convexTest(schema, modules);
   await admin(t);

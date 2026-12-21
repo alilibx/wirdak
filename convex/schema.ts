@@ -381,7 +381,8 @@ export default defineSchema({
   })
     .index("by_khatma_n", ["khatmaId", "n"])
     .index("by_khatma_date", ["khatmaId", "date"])
-    .index("by_completedAt", ["completedAt"]),
+    .index("by_completedAt", ["completedAt"])
+    .index("by_startedAt", ["startedAt"]),
 
   /** One juz' of one rota day, and who holds, reads and finished it. */
   rotaReads: defineTable({
@@ -413,7 +414,9 @@ export default defineSchema({
     .index("by_day_juz", ["dayId", "juz"])
     .index("by_reader_day", ["readerId", "dayId"])
     .index("by_partner_day", ["partnerId", "dayId"])
-    .index("by_khatma", ["khatmaId"]),
+    .index("by_khatma", ["khatmaId"])
+    .index("by_doneAt", ["doneAt"])
+    .index("by_khatma_doneAt", ["khatmaId", "doneAt"]),
 
   /** Someone who sent a rota khatma's join code and waits for the organizer's answer. */
   rotaJoinRequests: defineTable({

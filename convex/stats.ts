@@ -77,8 +77,13 @@ export async function dayCounts(
       q.gte("completedAt", from).lt("completedAt", to),
     )
     .collect();
+  // A rotating khatma's ajza' are rotaReads, not assignments.
+  const rotaReads = await ctx.db
+    .query("rotaReads")
+    .withIndex("by_doneAt", (q) => q.gte("doneAt", from).lt("doneAt", to))
+    .collect();
   return {
-    ajzaFinished: finished.length,
+    ajzaFinished: finished.length + rotaReads.length,
     newMembers: people.length,
     newKhatmas: khatmas.length,
     roundsCompleted: rounds.length,
@@ -135,13 +140,10 @@ async function writeDay(
   let activeKhatmas = existing?.activeKhatmas;
   if (live) {
     const dayEnd = dayStart(day + 1);
-    const rounds = await ctx.db
-      .query("rounds")
-      .withIndex("by_lastFinishedAt", (q) =>
-        q.gt("lastFinishedAt", dayEnd - ACTIVE_DAYS * DAY_MS),
-      )
-      .collect();
-    activeKhatmas = await countActiveKhatmas(ctx, rounds);
+    activeKhatmas = await countActiveKhatmas(
+      ctx,
+      dayEnd - ACTIVE_DAYS * DAY_MS,
+    );
   }
   const row = {
     day,
@@ -157,13 +159,46 @@ async function writeDay(
   else await ctx.db.insert("dailyStats", row);
 }
 
-/** How many khatmas these rounds belong to, leaving out archived and deleted ones. */
+/**
+ * A rota juz' can be marked done a little after its day: the late window
+ * (at most 12 hours) or an organizer's mark. Days started this long before
+ * the window still count as candidates.
+ */
+const ROTA_DONE_MARGIN_MS = 2 * DAY_MS;
+
+/**
+ * How many khatmas had a juz' finished after `since`: a pool round's finish,
+ * or a rotating khatma's read (which has no rounds). Archived and deleted
+ * khatmas are left out.
+ */
 export async function countActiveKhatmas(
   ctx: QueryCtx,
-  rounds: Doc<"rounds">[],
+  since: number,
 ): Promise<number> {
+  const rounds = await ctx.db
+    .query("rounds")
+    .withIndex("by_lastFinishedAt", (q) => q.gt("lastFinishedAt", since))
+    .collect();
+  const ids = new Set(rounds.map((r) => r.khatmaId));
+  // One row per rota khatma per day, so this stays small; then one read each.
+  const days = await ctx.db
+    .query("rotaDays")
+    .withIndex("by_startedAt", (q) =>
+      q.gt("startedAt", since - ROTA_DONE_MARGIN_MS),
+    )
+    .collect();
+  for (const khatmaId of new Set(days.map((d) => d.khatmaId))) {
+    if (ids.has(khatmaId)) continue;
+    const read = await ctx.db
+      .query("rotaReads")
+      .withIndex("by_khatma_doneAt", (q) =>
+        q.eq("khatmaId", khatmaId).gt("doneAt", since),
+      )
+      .first();
+    if (read) ids.add(khatmaId);
+  }
   let count = 0;
-  for (const khatmaId of new Set(rounds.map((r) => r.khatmaId))) {
+  for (const khatmaId of ids) {
     const khatma = await ctx.db.get(khatmaId);
     if (khatma && !isArchived(khatma)) count++;
   }
@@ -179,9 +214,11 @@ export const rollupDay = internalMutation({
 
 /**
  * Nightly at 00:10 Dubai: rolls up every day after the newest row through
- * yesterday, so a missed night never leaves a hole in the totals. An empty
- * table is the backfill's job; after a backfill that found no data, rows
- * start from the day it ran.
+ * yesterday, so a missed night never leaves a hole in the totals. With no
+ * rows it starts itself: from the day the backfill ran if it found no data,
+ * or else from the first day there is data, so a deployment where nobody ran
+ * the backfill still gets its stats. Once that first catch-up reaches
+ * yesterday, it marks the milestones already passed, as the backfill does.
  */
 export const rollupYesterday = internalMutation({
   args: {},
@@ -191,35 +228,37 @@ export const rollupYesterday = internalMutation({
       .withIndex("by_day")
       .order("desc")
       .first();
+    const backfilledAt = await readCounter(ctx, BACKFILLED_AT);
+    const yesterday = dubaiDay(Date.now()) - 1;
     let from: number;
     if (latest) from = latest.day + 1;
-    else {
-      const backfilledAt = await readCounter(ctx, BACKFILLED_AT);
-      if (backfilledAt === 0) return;
-      from = dubaiDay(backfilledAt);
-    }
-    const yesterday = dubaiDay(Date.now()) - 1;
+    else if (backfilledAt !== 0) from = dubaiDay(backfilledAt);
+    else from = (await firstDayOf(ctx)) ?? yesterday + 1;
     const last = Math.min(yesterday, from - 1 + CATCH_UP_DAYS);
     for (let day = from; day <= last; day++) {
       await writeDay(ctx, day, day === yesterday);
     }
     if (last < yesterday) {
       await ctx.scheduler.runAfter(0, internal.stats.rollupYesterday, {});
+    } else if (backfilledAt === 0) {
+      await markPassed(ctx);
     }
   },
 });
 
 /** The Dubai day of the oldest person or khatma, or null on an empty deployment. */
+async function firstDayOf(ctx: QueryCtx): Promise<number | null> {
+  const person = await ctx.db.query("people").order("asc").first();
+  const khatma = await ctx.db.query("khatmas").order("asc").first();
+  const times = [person?._creationTime, khatma?._creationTime].filter(
+    (t): t is number => t !== undefined,
+  );
+  return times.length === 0 ? null : dubaiDay(Math.min(...times));
+}
+
 export const firstDay = internalQuery({
   args: {},
-  handler: async (ctx): Promise<number | null> => {
-    const person = await ctx.db.query("people").order("asc").first();
-    const khatma = await ctx.db.query("khatmas").order("asc").first();
-    const times = [person?._creationTime, khatma?._creationTime].filter(
-      (t): t is number => t !== undefined,
-    );
-    return times.length === 0 ? null : dubaiDay(Math.min(...times));
-  },
+  handler: async (ctx): Promise<number | null> => await firstDayOf(ctx),
 });
 
 /**
@@ -349,13 +388,17 @@ export const checkMilestones = internalMutation({
 export const markPassedMilestones = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const current = await totals(ctx);
-    for (const metric of METRICS) {
-      await mark(ctx, metric, await unsent(ctx, metric, current[metric]));
-    }
-    await setCounter(ctx, BACKFILLED_AT, Date.now());
+    await markPassed(ctx);
   },
 });
+
+async function markPassed(ctx: MutationCtx): Promise<void> {
+  const current = await totals(ctx);
+  for (const metric of METRICS) {
+    await mark(ctx, metric, await unsent(ctx, metric, current[metric]));
+  }
+  await setCounter(ctx, BACKFILLED_AT, Date.now());
+}
 
 /** Hourly: at `summaryHour` Dubai time, once a day, yesterday in one push (spec 7). */
 export const morningSummary = internalMutation({

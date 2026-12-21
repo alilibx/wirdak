@@ -197,7 +197,7 @@ The admin dashboard reads one `dailyStats` row per Dubai day (plan 3 spec 6.2). 
 bun run convex run stats:backfill --deployment manzilo:wirdak:<staging|production>
 ```
 
-It's safe to run again: each day's row is rewritten, not added. It also marks the milestones already passed, so launch doesn't push a burst of old ones. Milestone pushes stay off until it has run once. Sign-in success has no history before 3c, because verifications are purged after a day.
+If nobody runs it, the nightly rollup does the same on its own (from the first day there's data, 31 days per run). It's safe to run again: each day's row is rewritten, not added. It also marks the milestones already passed, so launch doesn't push a burst of old ones. Milestone pushes stay off until it has run once. Sign-in success has no history before 3c, because verifications are purged after a day.
 
 The crons that keep it going:
 

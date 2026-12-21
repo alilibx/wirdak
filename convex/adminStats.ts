@@ -97,12 +97,6 @@ export const overview = adminQuery({
     const week = await rows(ctx, today - 7, today - 1);
     const lastSix = week.filter((r) => r.day >= today - 6);
 
-    const activeRounds = await ctx.db
-      .query("rounds")
-      .withIndex("by_lastFinishedAt", (q) =>
-        q.gt("lastFinishedAt", now - ACTIVE_DAYS * DAY_MS),
-      )
-      .collect();
     // Stored by the nightly rollup, so no 14-day read happens here.
     const weekAgo = await ctx.db
       .query("dailyStats")
@@ -124,7 +118,7 @@ export const overview = adminQuery({
     );
 
     return {
-      activeKhatmas: await countActiveKhatmas(ctx, activeRounds),
+      activeKhatmas: await countActiveKhatmas(ctx, now - ACTIVE_DAYS * DAY_MS),
       activeKhatmasWeekAgo: weekAgo?.activeKhatmas ?? null,
       members: (latest?.totalMembers ?? 0) + live.newMembers,
       membersNewThisWeek: sum(lastSix, "newMembers") + live.newMembers,
