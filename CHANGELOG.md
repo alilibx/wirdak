@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.0](https://github.com/alilibx/wirdak/compare/v0.16.0...v0.17.0) (2026-12-21)
+
+
+### Features
+
+* **rota:** say who read today on today's list, with filters ([#92](https://github.com/alilibx/wirdak/issues/92)) ([f88e99b](https://github.com/alilibx/wirdak/commit/f88e99bad7d991edbbaeb5cc90ff5023e7bc1f91))
+
+
+### Bug Fixes
+
+* **rota:** the organizer's unread list and summary follow the day, and go when it ends ([#91](https://github.com/alilibx/wirdak/issues/91)) ([3d20346](https://github.com/alilibx/wirdak/commit/3d203465d42e01621f6e492ddf74ada4dc190cc9))
+
 ## [0.16.0](https://github.com/alilibx/wirdak/compare/v0.15.0...v0.16.0) (2026-12-19)
 
 
