@@ -73,6 +73,7 @@ const labels: Record<SettingKey, string> = {
   rotaUnreadOn: "قائمة الأجزاء غير المقروءة مفعّلة",
   rotaSummaryAt: "وقت ملخص اليوم",
   rotaSummaryOn: "ملخص اليوم مفعّل",
+  rotaOpenToAll: "الختمة بالتناوب متاحة للجميع",
   rotaMaxActivePerOrganizer: "أقصى عدد ختمات بالتناوب نشطة لكل منظّم",
   rotaMaxSlotsPerPerson: "أقصى عدد أجزاء لكل قارئ في الختمة بالتناوب",
   rotaReassignsPerKhatmaPerHour: "نقل الأجزاء إلى قارئ آخر لكل ختمة / ساعة",

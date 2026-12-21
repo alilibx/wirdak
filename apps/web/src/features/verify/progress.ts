@@ -1,17 +1,14 @@
-import { isValidGrace, type Grace } from "@convex/lib/grace";
 import { JUZ_COUNT } from "@convex/lib/juz";
-import { SCHEDULES, type Schedule } from "@convex/lib/schedule";
 
 const KEY = "wirdak.verify";
 
 /**
  * What the person was doing when they went to WhatsApp, so the page they come back to (even a
- * reloaded or discarded tab) can reopen the sheet and carry on.
+ * reloaded or discarded tab) can reopen the sheet and carry on. A new khatma no longer signs in on
+ * the way: an older tab's saved "create" is read as no intent, and the home page picks it up.
  */
 export type VerifyIntent =
-  | { kind: "take"; inviteCode: string; juz: number }
-  | { kind: "create"; name: string; schedule: Schedule; grace?: Grace }
-  | { kind: "signin" };
+  { kind: "take"; inviteCode: string; juz: number } | { kind: "signin" };
 
 /** What a reloaded tab needs to pick the verification back up. Never holds a PIN or session. */
 export type Progress = {
@@ -39,22 +36,6 @@ export function clearProgress(): void {
   }
 }
 
-function isSchedule(value: unknown): value is Schedule {
-  return SCHEDULES.some((s) => s === value);
-}
-
-/** A grace the person edited, if what was saved is still one the server would accept. */
-function parseGrace(raw: unknown): Grace | undefined {
-  if (typeof raw !== "object" || raw === null) return undefined;
-  const g = raw as Record<string, unknown>;
-  if (typeof g.value !== "number") return undefined;
-  if (g.unit !== "minutes" && g.unit !== "hours" && g.unit !== "days") {
-    return undefined;
-  }
-  const grace: Grace = { value: g.value, unit: g.unit };
-  return isValidGrace(grace) ? grace : undefined;
-}
-
 /** A well-formed intent, or `undefined`. */
 function parseIntent(raw: unknown): VerifyIntent | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
@@ -70,19 +51,6 @@ function parseIntent(raw: unknown): VerifyIntent | undefined {
     i.juz <= JUZ_COUNT
   ) {
     return { kind: "take", inviteCode: i.inviteCode, juz: i.juz };
-  }
-  if (
-    i.kind === "create" &&
-    typeof i.name === "string" &&
-    isSchedule(i.schedule)
-  ) {
-    const grace = parseGrace(i.grace);
-    return {
-      kind: "create",
-      name: i.name,
-      schedule: i.schedule,
-      ...(grace ? { grace } : {}),
-    };
   }
   return undefined;
 }
@@ -129,13 +97,12 @@ export function pendingIntent(): VerifyIntent | null {
 
 /**
  * The page that resumes a verification still in flight, when that is not the home page: a take
- * resumes on its khatma, a create on the create page. A sign-in resumes wherever it started.
+ * resumes on its khatma. A sign-in resumes wherever it started.
  */
 export function pendingResumePath(): string | null {
   const intent = pendingIntent();
   if (intent?.kind === "take") {
     return `/j/${encodeURIComponent(intent.inviteCode)}`;
   }
-  if (intent?.kind === "create") return "/new";
   return null;
 }

@@ -7,6 +7,8 @@ import {
   randomPhone,
   test,
   verifyInSheet,
+  choosePool,
+  signInOnHome,
 } from "./support";
 
 const KHATMA_NAME = "ختمة الأسرة";
@@ -24,9 +26,10 @@ test("core loop: create, take, finish, invite, join, switch", async ({
   const bName = `سارة ${Math.floor(Math.random() * 1e6)}`;
   await blockExternal(page.context());
 
-  // --- Person A: verify, create a weekly khatma ---------------------------------------------
-  await page.goto("/");
+  // --- Person A: sign in, create a weekly khatma --------------------------------------------
+  await signInOnHome(page, aName, randomPhone());
   await page.getByRole("link", { name: t.home.startNewPlain }).click();
+  await choosePool(page);
   await expect(
     page.getByRole("heading", { level: 1, name: t.pages.create }),
   ).toBeVisible();
@@ -35,8 +38,6 @@ test("core loop: create, take, finish, invite, join, switch", async ({
     page.getByRole("radio", { name: new RegExp(t.schedules.weekly) }),
   ).toBeChecked();
   await page.getByRole("button", { name: t.create.submit }).click();
-
-  await verifyInSheet(page, aName, randomPhone());
 
   // Created: the invite sheet opens with A's own link.
   const invite = page.getByRole("dialog", { name: t.share.createdTitle });
@@ -146,6 +147,7 @@ test("core loop: create, take, finish, invite, join, switch", async ({
   const bar = page.getByRole("navigation", { name: t.nav.label });
   await expect(bar).toBeVisible();
   await bar.getByRole("link", { name: t.nav.create }).click();
+  await choosePool(page);
   await page.getByLabel(new RegExp(t.create.nameLabel)).fill(SECOND_NAME);
   await page.getByRole("button", { name: t.create.submit }).click();
   await page
@@ -204,7 +206,7 @@ test("core loop: create, take, finish, invite, join, switch", async ({
   try {
     await v.goto("/");
     await expect(
-      v.getByRole("link", { name: t.home.startNewPlain }),
+      v.getByRole("button", { name: t.home.signInWhatsApp }),
     ).toBeVisible();
     await expect(v.getByRole("navigation", { name: t.nav.label })).toHaveCount(
       0,

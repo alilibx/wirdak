@@ -1,12 +1,11 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { t } from "../apps/web/src/i18n/ar";
 import {
-  allowRota,
   blockExternal,
   randomPhone,
   test,
   today,
-  verifyInSheet,
+  signInOnHome,
 } from "./support";
 
 const KHATMA_NAME = "ختمة المشاركة";
@@ -56,16 +55,13 @@ test("rota: an organizer shares a juz' once all 30 have a reader", async ({
   const aPhone = randomPhone();
   await blockExternal(page.context());
 
-  // --- A signs in and is allowed to create rotating khatmas ----------------------------------
-  await page.goto("/");
-  await page.getByRole("button", { name: t.signIn.button }).click();
-  await verifyInSheet(page, aName, aPhone);
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await allowRota(aPhone);
+  // --- A signs in: rotating khatmas are open to everyone -------------------------------------
+  await signInOnHome(page, aName, aPhone);
 
   // --- Create the khatma, add eight people, give the leftover ajza' out -----------------------
   await page.goto("/new");
-  await page.getByRole("link", { name: new RegExp(t.rota.rotaTitle) }).click();
+  // A rota khatma is the chosen kind.
+  await page.getByRole("button", { name: t.rota.next }).click();
   await page.getByLabel(t.rota.nameQuestion).fill(KHATMA_NAME);
   await page
     .getByRole("button", { name: `${t.rota.startLabel}: ${t.rota.change}` })

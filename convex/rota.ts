@@ -15,6 +15,7 @@ import { DEFAULT_GRACE } from "./lib/grace";
 import { isArchived } from "./lib/khatma";
 import { newPublicToken } from "./lib/publicStatus";
 import { checkRateLimit } from "./lib/rateLimit";
+import { canCreateRota } from "./lib/rotaAccess";
 import { randomJoinCode } from "./lib/rotaJoin";
 import {
   isDate,
@@ -272,7 +273,7 @@ export const insertRota = internalMutation({
     }
     const person = await ctx.db.get(args.personId);
     if (!person) throw new ConvexError({ code: "not_signed_in" });
-    if (person.rotaAllowed !== true) {
+    if (!(await canCreateRota(ctx, person))) {
       throw new ConvexError({ code: "rota_not_allowed" });
     }
     const khatmaId = await insertRotaKhatma(ctx, person, args, false);

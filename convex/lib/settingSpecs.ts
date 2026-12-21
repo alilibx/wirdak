@@ -221,6 +221,7 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
   },
   rotaStartNextDay: { kind: "bool", group: "rota" },
   rotaAssignDuringQuiet: { kind: "bool", group: "rota" },
+  rotaOpenToAll: { kind: "bool", group: "rota" },
   rotaMaxActivePerOrganizer: { kind: "int", min: 1, max: 20, group: "rota" },
   rotaMaxSlotsPerPerson: { kind: "int", min: 1, max: 30, group: "rota" },
   rotaReassignsPerKhatmaPerHour: {

@@ -7,6 +7,8 @@ import {
   randomPhone,
   test,
   verifyInSheet,
+  choosePool,
+  signInOnHome,
 } from "./support";
 
 const KHATMA_NAME = "ختمة الحي";
@@ -28,11 +30,11 @@ test("co-organizers: the owner names one, who gets only their switch", async ({
   await blockExternal(page.context());
 
   // --- A: verify, create a khatma ------------------------------------------------------------
-  await page.goto("/");
+  await signInOnHome(page, aName, randomPhone());
   await page.getByRole("link", { name: t.home.startNewPlain }).click();
+  await choosePool(page);
   await page.getByLabel(new RegExp(t.create.nameLabel)).fill(KHATMA_NAME);
   await page.getByRole("button", { name: t.create.submit }).click();
-  await verifyInSheet(page, aName, randomPhone());
   const invite = page.getByRole("dialog", { name: t.share.createdTitle });
   const inviteText = await invite.getByText(/\/j\//).innerText();
   const inviteUrl = inviteText.match(/https?:\/\/\S+/)?.[0] ?? "";

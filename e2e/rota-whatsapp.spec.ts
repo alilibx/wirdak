@@ -2,14 +2,13 @@ import { expect, type Locator } from "@playwright/test";
 import { t } from "../apps/web/src/i18n/ar";
 import { normalizeDigits } from "../convex/lib/digits";
 import {
-  allowRota,
   blockExternal,
   randomPhone,
   rotaPayload,
   simulateIncoming,
   test,
   today,
-  verifyInSheet,
+  signInOnHome,
 } from "./support";
 
 /** The join message inside the setup screen's share link, which wraps the join link in its text. */
@@ -33,15 +32,12 @@ test("rota on WhatsApp: a member joins and finishes their juz'", async ({
   const bName = "ياسر";
   await blockExternal(page.context());
 
-  // --- A signs in, is allowed rotating khatmas, and starts a daily one ------------------------
-  await page.goto("/");
-  await page.getByRole("button", { name: t.signIn.button }).click();
-  await verifyInSheet(page, `علي ${Math.floor(Math.random() * 1e6)}`, aPhone);
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await allowRota(aPhone);
+  // --- A signs in and starts a daily one ----------------------------------------------------
+  await signInOnHome(page, `علي ${Math.floor(Math.random() * 1e6)}`, aPhone);
 
   await page.goto("/new");
-  await page.getByRole("link", { name: new RegExp(t.rota.rotaTitle) }).click();
+  // A rota khatma is the chosen kind.
+  await page.getByRole("button", { name: t.rota.next }).click();
   await page.getByLabel(t.rota.nameQuestion).fill("ختمة واتساب");
   await page
     .getByRole("button", { name: `${t.rota.startLabel}: ${t.rota.change}` })

@@ -12,13 +12,32 @@ const m = vi.hoisted(() => ({
   stored: null as string | null,
   clear: vi.fn(),
   openSheet: vi.fn(),
+  flowClose: vi.fn(),
+  listeners: new Set<() => void>(),
 }));
 
-vi.mock("../lib/session", () => ({
-  useSessionToken: () => m.token,
-  getSessionToken: () => m.stored,
-  clearSessionToken: () => m.clear(),
-}));
+/** Saves a new session as the app does: every page reading the token re-renders. */
+function setToken(token: string) {
+  m.token = token;
+  m.stored = token;
+  for (const listener of m.listeners) listener();
+}
+
+vi.mock("../lib/session", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useSessionToken: () =>
+      useSyncExternalStore(
+        (listener) => {
+          m.listeners.add(listener);
+          return () => m.listeners.delete(listener);
+        },
+        () => m.token,
+      ),
+    getSessionToken: () => m.stored,
+    clearSessionToken: () => m.clear(),
+  };
+});
 vi.mock("convex/react", async () => {
   const { getFunctionName } = await import("convex/server");
   return {
@@ -38,32 +57,53 @@ vi.mock("../features/help/HelpReplyCard", () => ({
   HelpReplyCard: () => null,
 }));
 
-vi.mock("../features/verify/VerifySheet", () => ({
-  VerifySheet: (props: {
-    title: string;
-    intent?: unknown;
-    onVerified: () => void;
-    onClose: () => void;
-  }) => (
-    <div
-      role="dialog"
-      aria-label={props.title}
-      data-intent={JSON.stringify(props.intent)}
-    >
-      <button
-        onClick={() => {
-          m.token = "fresh";
-          m.stored = "fresh";
-          m.me = { displayName: "أبو علي", maskedPhone: "+971 50 ••• 4567" };
-          props.onVerified();
-        }}
-      >
-        verified
-      </button>
-      <button onClick={props.onClose}>close</button>
-    </div>
-  ),
-}));
+// The steps themselves have their own tests (features/verify); this stands in for them.
+vi.mock("../features/verify/VerifySheet", async () => {
+  const { useEffect, useState } = await import("react");
+  return {
+    useVerifyFlow: (o: {
+      intent?: unknown;
+      onVerified: () => void;
+      startLabel?: string;
+    }) => {
+      // Saved progress resumes past the start, as the real hook does.
+      const [step, setStep] = useState(() =>
+        localStorage.getItem("wirdak.verify") ? "waiting" : "start",
+      );
+      // As the real flow does: `onVerified` once the step reaches "done", from an effect.
+      const { onVerified } = o;
+      useEffect(() => {
+        if (step === "done") onVerified();
+      }, [step, onVerified]);
+      return {
+        v: { step, reset: () => setStep("start") },
+        close: m.flowClose,
+        body: (
+          <div data-testid="flow" data-intent={JSON.stringify(o.intent)}>
+            {step === "start" ? (
+              <button onClick={() => setStep("waiting")}>{o.startLabel}</button>
+            ) : (
+              <>
+                <p>step: {step}</p>
+                <button
+                  onClick={() => {
+                    // The new session and the last step land together; the page reloads its data.
+                    m.me = undefined;
+                    m.mine = undefined;
+                    setToken("fresh");
+                    setStep("done");
+                  }}
+                >
+                  verified
+                </button>
+              </>
+            )}
+          </div>
+        ),
+      };
+    },
+  };
+});
 
 const saveSignInProgress = () =>
   localStorage.setItem(
@@ -256,23 +296,24 @@ describe("HomePage", () => {
     expect(screen.queryByRole("button", { name: t.help.open })).toBeNull();
   });
 
-  it("signed in with no khatmas: a kind empty state that points to the bar's create", () => {
+  it("signed in with no khatmas: a kind empty state with the way to start one", () => {
     renderHome();
-    expect(screen.getByText(/لا توجد ختمات بعد/)).toHaveTextContent(
-      `«${t.nav.create}»`,
-    );
-    expect(screen.queryByRole("link", { name: /ابدأ ختمة جديدة/ })).toBeNull();
+    expect(screen.getByText(/لا توجد ختمات بعد/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: t.home.startNewPlain }),
+    ).toHaveAttribute("href", "/new");
   });
 
-  it("signed out: a short explanation and the create button, no settings", () => {
+  it("signed out: a short explanation and the WhatsApp sign-in, no create and no settings", () => {
     m.token = undefined;
     m.me = null;
     m.mine = [];
     renderHome();
     expect(screen.getByText(/وِردك يجمع أحبابك/)).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "ابدأ ختمة جديدة" }),
-    ).toHaveAttribute("href", "/new");
+      screen.getByRole("button", { name: t.home.signInWhatsApp }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /ابدأ ختمة جديدة/ })).toBeNull();
     expect(screen.queryByRole("link", { name: "إعداداتي" })).toBeNull();
     expect(screen.queryByText(/السلام عليكم، /)).toBeNull();
   });
@@ -308,39 +349,46 @@ describe("HomePage", () => {
     expect(m.clear).not.toHaveBeenCalled();
   });
 
-  describe("signing in on a new phone", () => {
+  describe("signing in, first", () => {
     beforeEach(() => {
       m.token = undefined;
       m.stored = null;
       m.me = null;
       m.mine = [];
+      m.flowClose.mockReset();
     });
 
-    it("offers a secondary sign-in button that opens verification, and stays here after", async () => {
+    it("signs in on the page itself, for any number, and stays here after", async () => {
       const user = userEvent.setup();
       const view = renderHome();
-      expect(screen.queryByRole("dialog")).toBeNull();
-      await user.click(screen.getByRole("button", { name: t.signIn.button }));
-      const sheet = screen.getByRole("dialog", { name: t.signIn.title });
-      expect(JSON.parse(sheet.dataset.intent ?? "null")).toEqual({
-        kind: "signin",
-      });
-      m.mine = [card()];
+      expect(
+        JSON.parse(screen.getByTestId("flow").dataset.intent ?? "null"),
+      ).toEqual({ kind: "signin" });
+      await user.click(
+        screen.getByRole("button", { name: t.home.signInWhatsApp }),
+      );
+      // Past the start, the greeting makes way for the step.
+      expect(screen.queryByText(/وِردك يجمع أحبابك/)).toBeNull();
       await user.click(screen.getByRole("button", { name: "verified" }));
+      expect(screen.getByText("جارٍ التحميل")).toBeInTheDocument();
+      m.me = { displayName: "أبو علي", maskedPhone: "+971 50 ••• 4567" };
+      m.mine = [card()];
       view.rerender(
         <MemoryRouter>
           <HomePage />
         </MemoryRouter>,
       );
-      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByTestId("flow")).toBeNull();
       expect(screen.getByText("السلام عليكم، أبو علي")).toBeInTheDocument();
       expect(screen.getByText("ختمة العائلة")).toBeInTheDocument();
     });
 
-    it("keeps the sheet open while the page reloads for the new session", async () => {
+    it("keeps the steps on screen while the page reloads for the new session", async () => {
       const user = userEvent.setup();
       const view = renderHome();
-      await user.click(screen.getByRole("button", { name: t.signIn.button }));
+      await user.click(
+        screen.getByRole("button", { name: t.home.signInWhatsApp }),
+      );
       m.token = "fresh";
       m.me = undefined;
       m.mine = undefined;
@@ -349,20 +397,32 @@ describe("HomePage", () => {
           <HomePage />
         </MemoryRouter>,
       );
-      expect(
-        screen.getByRole("dialog", { name: t.signIn.title }),
-      ).toBeInTheDocument();
+      expect(screen.getByText("step: waiting")).toBeInTheDocument();
+      expect(screen.queryByText("جارٍ التحميل")).toBeNull();
     });
 
-    it("reopens the sign-in sheet after the tab reloads mid-verification", () => {
+    it("picks a sign-in back up after the tab reloads mid-verification", () => {
       saveSignInProgress();
       renderHome();
+      expect(screen.getByText("step: waiting")).toBeInTheDocument();
+    });
+
+    it("«ابدأ من جديد» drops the attempt and goes back to the start", async () => {
+      const user = userEvent.setup();
+      renderHome();
+      await user.click(
+        screen.getByRole("button", { name: t.home.signInWhatsApp }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: t.home.signInAgain }),
+      );
+      expect(m.flowClose).toHaveBeenCalledTimes(1);
       expect(
-        screen.getByRole("dialog", { name: t.signIn.title }),
+        screen.getByRole("button", { name: t.home.signInWhatsApp }),
       ).toBeInTheDocument();
     });
 
-    it("sends an unfinished take or create back to its own page", () => {
+    it("sends an unfinished take back to its khatma; an older tab's create stays here", () => {
       const landedOn = (intent: unknown, entries = ["/"]) => {
         localStorage.setItem(
           "wirdak.verify",
@@ -396,16 +456,14 @@ describe("HomePage", () => {
       expect(landedOn(take)).toBe("/j/Ab-1_z");
       expect(
         landedOn({ kind: "create", name: "ختمة", schedule: "daily" }),
-      ).toBe("/new");
+      ).toBe("stayed home");
     });
 
     it("is not offered when signed in", () => {
       m.token = "tok";
       m.me = { displayName: "أبو علي", maskedPhone: "x" };
       renderHome();
-      expect(
-        screen.queryByRole("button", { name: t.signIn.button }),
-      ).toBeNull();
+      expect(screen.queryByTestId("flow")).toBeNull();
     });
   });
 });

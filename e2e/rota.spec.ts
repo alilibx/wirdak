@@ -1,12 +1,11 @@
 import { expect } from "@playwright/test";
 import { t } from "../apps/web/src/i18n/ar";
 import {
-  allowRota,
   blockExternal,
   randomPhone,
   test,
   today,
-  verifyInSheet,
+  signInOnHome,
 } from "./support";
 
 const KHATMA_NAME = "ختمة التناوب";
@@ -24,16 +23,13 @@ test("rota: create, place people, run a day", async ({ page }) => {
   const aPhone = randomPhone();
   await blockExternal(page.context());
 
-  // --- A signs in, then an admin allows rotating khatmas -------------------------------------
-  await page.goto("/");
-  await page.getByRole("button", { name: t.signIn.button }).click();
-  await verifyInSheet(page, aName, aPhone);
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await allowRota(aPhone);
+  // --- A signs in: rotating khatmas are open to everyone -------------------------------------
+  await signInOnHome(page, aName, aPhone);
 
   // --- Step 1: the kind, the name, the days, the start ---------------------------------------
   await page.goto("/new");
-  await page.getByRole("link", { name: new RegExp(t.rota.rotaTitle) }).click();
+  // A rota khatma is the chosen kind.
+  await page.getByRole("button", { name: t.rota.next }).click();
   await page.getByLabel(t.rota.nameQuestion).fill(KHATMA_NAME);
   await expect(
     page.getByRole("radio", { name: t.rota.daily, exact: true }),
@@ -115,17 +111,12 @@ test("rota: add several saved people to a new khatma in one press", async ({
   const aName = `منى ${Math.floor(Math.random() * 1e6)}`;
   const aPhone = randomPhone();
   await blockExternal(page.context());
-  await page.goto("/");
-  await page.getByRole("button", { name: t.signIn.button }).click();
-  await verifyInSheet(page, aName, aPhone);
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await allowRota(aPhone);
+  await signInOnHome(page, aName, aPhone);
 
   const startRota = async (name: string) => {
     await page.goto("/new");
-    await page
-      .getByRole("link", { name: new RegExp(t.rota.rotaTitle) })
-      .click();
+    // A rota khatma is the chosen kind.
+    await page.getByRole("button", { name: t.rota.next }).click();
     await page.getByLabel(t.rota.nameQuestion).fill(name);
     await page.getByRole("button", { name: t.rota.next }).click();
     await expect(

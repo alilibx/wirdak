@@ -223,8 +223,23 @@ test("ensureJoinCode gives a khatma without one a code, once", async () => {
   expect(result.stored).toBe(result.code1);
 });
 
-test("refuses someone who was not allowed to create one", async () => {
+test("anyone signed in may create one while rotaOpenToAll is on", async () => {
   const t = convexTest(schema, modules);
+  const who = await organizer(t, false);
+  expect(await create(t, who)).toMatchObject({
+    inviteCode: expect.any(String),
+  });
+});
+
+test("with rotaOpenToAll off, refuses someone who was not allowed to create one", async () => {
+  const t = convexTest(schema, modules);
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "rotaOpenToAll",
+      value: false,
+      updatedAt: 0,
+    }),
+  );
   const who = await organizer(t, false);
   expect(await code(create(t, who))).toBe("rota_not_allowed");
 });

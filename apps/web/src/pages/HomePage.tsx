@@ -3,13 +3,13 @@ import { toWesternDigits } from "@convex/lib/digits";
 import { JUZ, JUZ_COUNT } from "@convex/lib/juz";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router";
-import { Button, buttonClass } from "../components/Button";
+import { buttonClass } from "../components/Button";
 import { HelpReplyCard } from "../features/help/HelpReplyCard";
 import { useHelpUi } from "../features/help/helpUi";
 import { pendingResumePath } from "../features/verify/progress";
-import { useSignInSheet } from "../features/verify/useSignInSheet";
+import { useVerifyFlow } from "../features/verify/VerifySheet";
 import { t } from "../i18n/ar";
 import { formatDate } from "../lib/format";
 import { useSessionToken } from "../lib/session";
@@ -31,38 +31,102 @@ function Home() {
   const mine = useQuery(api.khatmas.mine, { sessionToken });
   // A stored token the server answers as signed out is dead; clearing it makes this page signed out.
   useClearDeadToken(sessionToken, me === null);
-  const signIn = useSignInSheet();
+  // A sign-in under way stays on screen through the reload its new session triggers, to its last step.
+  const [signingIn, setSigningIn] = useState(false);
+  const onActive = useCallback(() => setSigningIn(true), []);
+  const onDone = useCallback(() => setSigningIn(false), []);
 
-  // The sheet sits outside the page body so it survives the reload a new session token triggers.
-  return (
-    <>
-      {me === undefined || mine === undefined ? (
-        <main aria-busy="true" className="mx-auto max-w-xl p-5">
-          <p className="py-16 text-center text-xl text-ink-soft">
-            {t.common.loading}
-          </p>
-        </main>
-      ) : (
-        <HomeContent me={me} mine={mine} onSignIn={signIn.open} />
-      )}
-      {signIn.sheet}
-    </>
-  );
+  if (me === null || signingIn) {
+    return <SignedOut onActive={onActive} onDone={onDone} />;
+  }
+  if (me === undefined || mine === undefined) {
+    return (
+      <main aria-busy="true" className="mx-auto max-w-xl p-5">
+        <p className="py-16 text-center text-xl text-ink-soft">
+          {t.common.loading}
+        </p>
+      </main>
+    );
+  }
+  return <HomeContent me={me} mine={mine} />;
 }
 
 type Me = NonNullable<FunctionReturnType<typeof api.sessions.me>>;
 type Mine = FunctionReturnType<typeof api.khatmas.mine>;
 
-function HomeContent({
-  me,
-  mine,
-  onSignIn,
+const textLink =
+  "inline-flex min-h-11 items-center font-medium text-green underline underline-offset-4";
+
+/**
+ * Signing in comes before anything else: one WhatsApp button, for a new number and a returning
+ * one alike. A sign-in still in flight (the tab reloaded while in WhatsApp) picks up where it was.
+ */
+function SignedOut({
+  onActive,
+  onDone,
 }: {
-  me: Me | null;
-  mine: Mine;
-  onSignIn: () => void;
+  onActive: () => void;
+  onDone: () => void;
 }) {
   const { openSheet } = useHelpUi();
+  const flow = useVerifyFlow({
+    intent: { kind: "signin" },
+    onVerified: onDone,
+    startLabel: t.home.signInWhatsApp,
+    showIntro: false,
+  });
+  const step = flow.v.step;
+  const started = step !== "start";
+  // Only the move past the start holds the page; reaching "done" lets it go (`onDone`).
+  const underWay = started && step !== "done";
+  useEffect(() => {
+    if (underWay) onActive();
+  }, [underWay, onActive]);
+
+  return (
+    <main className="mx-auto max-w-xl p-5">
+      <header className="mb-3.5">
+        <span className="font-display text-2xl text-green">{t.app.name}</span>
+      </header>
+
+      <HelpReplyCard />
+
+      {!started && (
+        <>
+          <h1 className="mb-1 text-2xl font-semibold">{t.home.helloAnon}</h1>
+          <p className="mb-5 leading-relaxed text-ink-soft">
+            {t.home.signedOutIntro}
+          </p>
+        </>
+      )}
+      {flow.body}
+      {(step === "waiting" || step === "pin") && (
+        <button
+          type="button"
+          onClick={() => {
+            flow.close();
+            flow.v.reset();
+          }}
+          className={`mt-4 ${textLink}`}
+        >
+          {t.home.signInAgain}
+        </button>
+      )}
+      {/* Signed out there is no bottom bar to reach Settings, so help is offered here too. */}
+      {!started && (
+        <button
+          type="button"
+          onClick={() => openSheet()}
+          className={`mt-2 ${textLink}`}
+        >
+          {t.help.open}
+        </button>
+      )}
+    </main>
+  );
+}
+
+function HomeContent({ me, mine }: { me: Me; mine: Mine }) {
   const active = mine.filter((khatma) => !khatma.archived);
   const archived = mine.filter((khatma) => khatma.archived);
   return (
@@ -73,66 +137,42 @@ function HomeContent({
 
       <HelpReplyCard />
 
-      {me ? (
-        <>
-          <h1 className="mb-1 text-2xl font-semibold">
-            {t.home.hello(me.displayName)}
-          </h1>
-          <h2 className="mb-3 text-ink-soft">{t.pages.home}</h2>
-          {active.length === 0 ? (
-            <p className="rounded-ui border border-line bg-card p-4 leading-relaxed">
-              {t.home.empty}
-            </p>
-          ) : (
-            <ul className="grid gap-3">
-              {active.map((khatma) => (
-                <li key={khatma.inviteCode}>
-                  <KhatmaCard khatma={khatma} />
-                </li>
-              ))}
-            </ul>
-          )}
-          {archived.length > 0 && (
-            <details className="mt-8">
-              <summary className="flex min-h-14 cursor-pointer items-center gap-2 text-xl font-semibold text-ink-soft">
-                {t.home.archived}
-                <span className="rounded-full bg-paper-2 px-3 py-0.5 text-base font-medium">
-                  {toWesternDigits(archived.length)}
-                </span>
-              </summary>
-              <ul className="mt-2 grid gap-3">
-                {archived.map((khatma) => (
-                  <li key={khatma.inviteCode}>
-                    <KhatmaCard khatma={khatma} />
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </>
-      ) : (
-        <>
-          <h1 className="mb-1 text-2xl font-semibold">{t.home.helloAnon}</h1>
-          <p className="mb-5 leading-relaxed text-ink-soft">
-            {t.home.signedOutIntro}
-          </p>
+      <h1 className="mb-1 text-2xl font-semibold">
+        {t.home.hello(me.displayName)}
+      </h1>
+      <h2 className="mb-3 text-ink-soft">{t.pages.home}</h2>
+      {active.length === 0 ? (
+        <div className="rounded-ui border border-line bg-card p-4">
+          <p className="mb-4 leading-relaxed">{t.home.empty}</p>
           <Link to="/new" className={buttonClass("primary")}>
             {t.home.startNewPlain}
           </Link>
-          <div className="mt-3">
-            <Button variant="ghost" onClick={onSignIn}>
-              {t.signIn.button}
-            </Button>
-          </div>
-          {/* Signed out there is no bottom bar to reach Settings, so help is offered here too. */}
-          <button
-            type="button"
-            onClick={() => openSheet()}
-            className="mt-4 inline-flex min-h-11 items-center font-medium text-green underline underline-offset-4"
-          >
-            {t.help.open}
-          </button>
-        </>
+        </div>
+      ) : (
+        <ul className="grid gap-3">
+          {active.map((khatma) => (
+            <li key={khatma.inviteCode}>
+              <KhatmaCard khatma={khatma} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {archived.length > 0 && (
+        <details className="mt-8">
+          <summary className="flex min-h-14 cursor-pointer items-center gap-2 text-xl font-semibold text-ink-soft">
+            {t.home.archived}
+            <span className="rounded-full bg-paper-2 px-3 py-0.5 text-base font-medium">
+              {toWesternDigits(archived.length)}
+            </span>
+          </summary>
+          <ul className="mt-2 grid gap-3">
+            {archived.map((khatma) => (
+              <li key={khatma.inviteCode}>
+                <KhatmaCard khatma={khatma} />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </main>
   );

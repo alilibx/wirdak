@@ -229,9 +229,25 @@ test("touch writes only what changed: nothing at all when the person was seen wi
   expect(patch).toHaveBeenCalledTimes(2);
 });
 
-test("me: says whether the caller may create a rota khatma; missing means no; signed out is null", async () => {
+test("me: everyone may create a rota khatma while rotaOpenToAll is on; signed out is null", async () => {
+  const c = await setup();
+  const { t, token } = c;
+  expect(
+    (await t.query(api.people.me, { sessionToken: token }))?.rotaAllowed,
+  ).toBe(true);
+  expect(await t.query(api.people.me, {})).toBeNull();
+});
+
+test("me: with rotaOpenToAll off, only someone an admin allowed may create a rota khatma; missing means no", async () => {
   const c = await setup();
   const { t, token, personId } = c;
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "rotaOpenToAll",
+      value: false,
+      updatedAt: 0,
+    }),
+  );
   const rotaAllowed = async () =>
     (await t.query(api.people.me, { sessionToken: token }))?.rotaAllowed;
   expect(await rotaAllowed()).toBe(false);
