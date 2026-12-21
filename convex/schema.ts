@@ -114,8 +114,14 @@ export default defineSchema({
     searchName: v.optional(v.string()),
     /** A rota khatma's reading days that reached 30 ajza'; missing means not yet counted. */
     completedDays: v.optional(v.number()),
+    /**
+     * The secret in a rota khatma's public status link (`/s/<token>`), which shows
+     * its progress to anyone without signing in. Missing means the link is off.
+     */
+    publicToken: v.optional(v.string()),
   })
     .index("by_inviteCode", ["inviteCode"])
+    .index("by_publicToken", ["publicToken"])
     .index("by_joinCode", ["joinCode"])
     .index("by_kind", ["kind"])
     .index("by_creator", ["creatorPersonId"])

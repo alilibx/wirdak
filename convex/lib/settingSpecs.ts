@@ -159,6 +159,18 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
     group: "sessions",
   },
   previewPerIpPerMinute: { kind: "int", min: 1, max: 1000, group: "limits" },
+  publicStatusPerIpPerMinute: {
+    kind: "int",
+    min: 1,
+    max: 1000,
+    group: "limits",
+  },
+  publicStatusGlobalPerMinute: {
+    kind: "int",
+    min: 10,
+    max: 100000,
+    group: "limits",
+  },
   handoffRedeemGlobalPerMinute: {
     kind: "int",
     min: 1,
@@ -166,6 +178,7 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
     group: "limits",
   },
   maintenanceMode: { kind: "bool", group: "switches" },
+  publicStatusOn: { kind: "bool", group: "limits" },
   announcement: { kind: "text", maxLength: 200, group: "switches" },
   maintenanceMessage: { kind: "text", maxLength: 200, group: "switches" },
   minClientVersion: { kind: "version", group: "switches" },

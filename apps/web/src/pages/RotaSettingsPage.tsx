@@ -27,6 +27,7 @@ import { formatIsoDate, formatTime } from "../features/rota/format";
 import { ReadingDaysField } from "../features/rota/ReadingDaysField";
 import { LateTapField } from "../features/rota/LateTapField";
 import { MissStopField } from "../features/rota/MissStopField";
+import { PublicLinkSection } from "../features/rota/PublicLinkSection";
 import { TimeField } from "../features/rota/TimeField";
 import { TransferSection } from "../features/rota/TransferSection";
 import { useRotaCall } from "../features/rota/useRotaCall";
@@ -525,6 +526,9 @@ export function RotaSettingsContent({
           </div>
         </Section>
       </fieldset>
+
+      {/* Outside the fieldset: an archived khatma's link can still be turned off. */}
+      <PublicLinkSection inviteCode={inviteCode} archived={settings.archived} />
 
       {/* Owner only (co-organizers spec 4.4). Each hides itself on a backend without it. */}
       {isOwner && !settings.archived && (

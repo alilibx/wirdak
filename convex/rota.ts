@@ -13,6 +13,7 @@ import { randomToken } from "./lib/crypto";
 import { nameFields, refreshPerson, refreshPhone } from "./lib/directory";
 import { DEFAULT_GRACE } from "./lib/grace";
 import { isArchived } from "./lib/khatma";
+import { newPublicToken } from "./lib/publicStatus";
 import { checkRateLimit } from "./lib/rateLimit";
 import { randomJoinCode } from "./lib/rotaJoin";
 import {
@@ -1141,5 +1142,38 @@ export const removePauseDate = sessionMutation({
       "settings",
     );
     return ops.removePauseDate(ctx, khatma, rota, args);
+  },
+});
+
+// ---------------------------------------------------------------------------
+// The public status link
+
+/**
+ * The owner, and a co-organizer with Settings: the khatma's public status
+ * link's token, or null while it is off. Null for anyone else.
+ */
+export const publicLink = sessionQuery({
+  args: { inviteCode: v.string() },
+  handler: async (ctx, args): Promise<{ token: string | null } | null> => {
+    const found = await organizerRota(ctx, args.inviteCode, "settings");
+    return found && { token: found.khatma.publicToken ?? null };
+  },
+});
+
+/**
+ * Turns the public status link on with a new token (which also replaces a
+ * link that was on: the old one stops working), or off. Turning it off works
+ * on an archived khatma too, so an old link can always be taken down.
+ */
+export const setPublicLink = sessionMutation({
+  args: { inviteCode: v.string(), on: v.boolean() },
+  handler: async (ctx, args): Promise<{ ok: true; token: string | null }> => {
+    const { khatma } = args.on
+      ? await requireRotaOrganizer(ctx, args.inviteCode, "settings")
+      : await requireOrganizer(ctx, args.inviteCode, "settings");
+    if (khatma.kind !== "rota") throw new ConvexError({ code: "forbidden" });
+    const token = args.on ? newPublicToken() : null;
+    await ctx.db.patch(khatma._id, { publicToken: token ?? undefined });
+    return { ok: true, token };
   },
 });

@@ -14,6 +14,11 @@ describe("scrubUrl", () => {
     ["/?help=42", "/"],
     ["/new/rota", "/new/rota"],
     ["https://wirdak.app/j/:inviteCode", "https://wirdak.app/j/:inviteCode"],
+    [
+      "https://wirdak.app/s/AbCdEfGhIjKlMnOpQrStUv",
+      "https://wirdak.app/s/:token",
+    ],
+    ["https://wirdak.app/s/:token", "https://wirdak.app/s/:token"],
   ])("%s becomes %s", (raw, scrubbed) => {
     expect(scrubUrl(raw)).toBe(scrubbed);
   });
@@ -22,6 +27,12 @@ describe("scrubUrl", () => {
     expect(scrubUrl('a:href="/j/ABC123"nth-child="1"')).toBe(
       'a:href="/j/:inviteCode"nth-child="1"',
     );
+    expect(scrubUrl('a:href="/s/AbCdEfGhIjKlMnOpQrStUv"')).toBe(
+      'a:href="/s/:token"',
+    );
+    expect(
+      scrubUrl("GET /api/status?token=AbCdEfGhIjKlMnOpQrStUv failed"),
+    ).toBe("GET /api/status?token=:token failed");
     expect(scrubUrl("rota")).toBe("rota");
     expect(scrubUrl("what? yes")).toBe("what? yes");
   });

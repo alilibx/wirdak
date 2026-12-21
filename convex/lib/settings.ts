@@ -61,6 +61,12 @@ export const SETTING_DEFAULTS = {
   handoffTtlMs: 30 * MINUTE,
   previewPerIpPerMinute: 30,
   handoffRedeemGlobalPerMinute: 60,
+  /** a rota khatma's public status page, per visitor IP */
+  publicStatusPerIpPerMinute: 30,
+  /** the same, for everyone together: the ceiling on what the page can cost */
+  publicStatusGlobalPerMinute: 600,
+  /** off hides every public status page at once */
+  publicStatusOn: true,
   maintenanceMode: false,
   announcement: null as string | null,
   /** Shown in the maintenance banner; null uses the website's own copy. */

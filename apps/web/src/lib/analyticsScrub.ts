@@ -2,19 +2,27 @@ import type { CaptureResult, Properties } from "posthog-js";
 
 // `/j/<inviteCode>` anywhere in a string. Replacing `/j/:inviteCode` again changes nothing.
 const INVITE_PATH_RE = /\/j\/[^/?#\s"']+/g;
+// `/s/<token>`, a public status link: whoever holds it sees the khatma, so it stays out too.
+const STATUS_PATH_RE = /\/s\/[^/?#\s"']+/g;
+// The same token as `/api/status`'s parameter, in a string that keeps its query.
+const TOKEN_PARAM_RE = /([?&]token=)[^&#\s"']+/g;
 // A whole string that is one URL or path: free text that only starts like one keeps its `?`.
 const URL_OR_PATH_RE = /^(?:[a-z][a-z\d+.-]*:\/\/|\/)\S*$/i;
 
 /**
  * A URL or path without what is private in it: the query string and fragment go (the home-screen
- * app's `?h=<sign-in token>`), and `/j/<inviteCode>` becomes `/j/:inviteCode`. Any other string
- * only has its invite paths replaced, which covers autocapture's `$elements_chain`.
+ * app's `?h=<sign-in token>`), `/j/<inviteCode>` becomes `/j/:inviteCode` and `/s/<token>`
+ * becomes `/s/:token`. Any other string only has those paths (and a `token=` parameter)
+ * replaced, which covers autocapture's `$elements_chain`.
  */
 export function scrubUrl(value: string): string {
   const bare = URL_OR_PATH_RE.test(value)
     ? value.replace(/[?#].*$/s, "")
     : value;
-  return bare.replace(INVITE_PATH_RE, "/j/:inviteCode");
+  return bare
+    .replace(INVITE_PATH_RE, "/j/:inviteCode")
+    .replace(STATUS_PATH_RE, "/s/:token")
+    .replace(TOKEN_PARAM_RE, "$1:token");
 }
 
 function scrubValue(value: unknown): unknown {

@@ -139,7 +139,13 @@ export const SETTING_LAYOUT: Record<
     },
     {
       section: "links",
-      keys: ["previewPerIpPerMinute", "handoffRedeemGlobalPerMinute"],
+      keys: [
+        "previewPerIpPerMinute",
+        "handoffRedeemGlobalPerMinute",
+        "publicStatusOn",
+        "publicStatusPerIpPerMinute",
+        "publicStatusGlobalPerMinute",
+      ],
     },
   ],
   sessions: [
