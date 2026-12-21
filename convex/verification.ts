@@ -26,6 +26,7 @@ import {
   type RateLimitBucket,
 } from "./lib/rateLimit";
 import { linkCoOrganizerRoles } from "./coOrganizers";
+import { adminTrustKeys, isAdminTrusted } from "./lib/adminTrust";
 import { isBlocked } from "./lib/blocked";
 import { refreshPhone } from "./lib/directory";
 import { getSetting } from "./lib/settings";
@@ -313,18 +314,26 @@ async function siteStartBuckets(
  * Admin starts have buckets of their own, so a flood on the website can't
  * lock admins out. Fixed numbers, not settings: an admin could otherwise
  * loosen the limit that guards the admin panel itself.
+ *
+ * Anyone can call the start, so anyone can fill the shared per-minute bucket.
+ * A browser or network an admin has finished signing in from (`trusted`)
+ * skips it, keeping only its own client and IP limits: such a flood can then
+ * only hold up an admin on a device and network they have never used.
  */
 function adminStartBuckets(
   clientKey: string,
   ip: string | null,
+  trusted: boolean,
 ): RateLimitBucket[] {
   // The global bucket isn't sharded: admin traffic is too small for write
   // contention, and 20 split over 10 shards would refuse a third start that
   // happened to land on a busy shard.
   const buckets: RateLimitBucket[] = [
     { key: `adminStart:client:${clientKey}`, limit: 5, windowMs: TEN_MIN_MS },
-    { key: "adminStart:global", limit: 20, windowMs: MINUTE_MS },
   ];
+  if (!trusted) {
+    buckets.push({ key: "adminStart:global", limit: 20, windowMs: MINUTE_MS });
+  }
   if (ip !== null) {
     buckets.push({
       key: `adminStart:ip:${ip}`,
@@ -360,8 +369,13 @@ export const createPending = internalMutation({
     const clientKey = (
       await sha256Hex(args.clientKey.slice(0, MAX_CLIENT_KEY))
     ).slice(0, 32);
+    const trustKeys = admin ? await adminTrustKeys(clientKey, args.ip) : [];
     const buckets: RateLimitBucket[] = admin
-      ? adminStartBuckets(clientKey, args.ip)
+      ? adminStartBuckets(
+          clientKey,
+          args.ip,
+          await isAdminTrusted(ctx, trustKeys),
+        )
       : await siteStartBuckets(ctx, clientKey, args.ip);
     // All or nothing: a start refused by one limit spends none of the others.
     const allowed = await checkRateLimits(ctx, buckets);
@@ -392,7 +406,7 @@ export const createPending = internalMutation({
       status: "pending",
       pinAttempts: 0,
       returnPath: args.returnPath,
-      ...(admin ? { surface: "admin" as const } : {}),
+      ...(admin ? { surface: "admin" as const, trustKeys } : {}),
       createdAt: now,
       expiresAt,
     });

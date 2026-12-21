@@ -79,6 +79,11 @@ export default defineSchema({
     surface: v.optional(v.literal("admin")),
     /** The allowlisted admin with this phone, for an admin sign-in that found one. */
     adminId: v.optional(v.id("admins")),
+    /**
+     * An admin sign-in's browser and network, hashed (`adminTrustKeys`): trusted once it
+     * finishes with the PIN.
+     */
+    trustKeys: v.optional(v.array(v.string())),
     createdAt: v.number(),
     expiresAt: v.number(),
   })
@@ -637,6 +642,20 @@ export default defineSchema({
     .index("by_request", ["requestId", "createdAt"])
     .index("by_screenshot", ["screenshotId"])
     .index("by_voice", ["voiceId"]),
+
+  /**
+   * A browser or network an admin finished signing in from (`lib/adminTrust.ts`): its admin
+   * sign-in starts skip the shared per-minute cap, so a flood of starts from elsewhere can't
+   * lock admins out.
+   */
+  adminTrust: defineTable({
+    /** A hashed trust key: never a raw client key or IP. */
+    keyHash: v.string(),
+    adminId: v.id("admins"),
+    expiresAt: v.number(),
+  })
+    .index("by_keyHash", ["keyHash"])
+    .index("by_expiresAt", ["expiresAt"]),
 
   adminSessions: defineTable({
     adminId: v.id("admins"),

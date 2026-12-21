@@ -34,6 +34,7 @@ import type * as http from "../http.js";
 import type * as khatmaLifecycle from "../khatmaLifecycle.js";
 import type * as khatmas from "../khatmas.js";
 import type * as lib_adminSession from "../lib/adminSession.js";
+import type * as lib_adminTrust from "../lib/adminTrust.js";
 import type * as lib_arabicCount from "../lib/arabicCount.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_blocked from "../lib/blocked.js";
@@ -131,6 +132,7 @@ declare const fullApi: ApiFromModules<{
   khatmaLifecycle: typeof khatmaLifecycle;
   khatmas: typeof khatmas;
   "lib/adminSession": typeof lib_adminSession;
+  "lib/adminTrust": typeof lib_adminTrust;
   "lib/arabicCount": typeof lib_arabicCount;
   "lib/audit": typeof lib_audit;
   "lib/blocked": typeof lib_blocked;
