@@ -69,11 +69,13 @@ function SignedOut({
   onDone: () => void;
 }) {
   const { openSheet } = useHelpUi();
+  const settings = useQuery(api.publicSettings.get);
   const flow = useVerifyFlow({
     intent: { kind: "signin" },
     onVerified: onDone,
     startLabel: t.home.signInWhatsApp,
     showIntro: false,
+    phone: settings?.phoneSignInOn === true,
   });
   const step = flow.v.step;
   const started = step !== "start";

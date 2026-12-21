@@ -158,6 +158,23 @@ export async function sendPin(
 }
 
 /**
+ * The PIN for a number someone typed: the authentication template only. A number that never
+ * messaged us is outside the 24-hour window, where Graph accepts a free-form text and then drops
+ * it, so there is no text fallback. `refused` means Graph sent nothing (the template is paused or
+ * not approved); `failed` means no answer came, so it may have gone out.
+ */
+export async function sendPinTemplate(
+  to: string,
+  pin: string,
+): Promise<"sent" | "refused" | "failed"> {
+  return await postTemplate(to, {
+    name: PIN_TEMPLATE,
+    body: [pin],
+    buttonParam: pin,
+  });
+}
+
+/**
  * The "verified" reply (spec 5.2 step 5), with a button back to the page the
  * sign-in started on (already cleaned by `cleanReturnPath`) on this
  * deployment's own `SITE_URL`, so staging links stay on staging.

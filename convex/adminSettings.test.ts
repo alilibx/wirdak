@@ -280,6 +280,7 @@ test("the public query shows only the five public settings", async () => {
     maintenanceMessage: null,
     minClientVersion: null,
     rotaStartNextDay: true,
+    phoneSignInOn: false,
   });
 });
 

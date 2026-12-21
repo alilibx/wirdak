@@ -62,6 +62,7 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
   },
   pinMaxAttempts: { kind: "int", min: 3, max: 10, group: "sessions" },
   signInAlertOn: { kind: "bool", group: "sessions" },
+  phoneSignInOn: { kind: "bool", group: "sessions" },
   verifyStartPerClientPer10Min: {
     kind: "int",
     min: 1,
@@ -70,6 +71,7 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingSpec } = {
   },
   verifyStartPerIpPer10Min: { kind: "int", min: 1, max: 1000, group: "limits" },
   verifyPerPhonePerHour: { kind: "int", min: 1, max: 100, group: "limits" },
+  phoneCodesPerPhonePerHour: { kind: "int", min: 1, max: 20, group: "limits" },
   verifyGlobalPerMinute: { kind: "int", min: 10, max: 10000, group: "limits" },
   poolActionsPerPersonPerMinute: {
     kind: "int",

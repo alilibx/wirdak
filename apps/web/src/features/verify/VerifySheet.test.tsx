@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../../i18n/ar";
 import { clearSessionToken } from "../../lib/session";
-import { VerifySheet } from "./VerifySheet";
+import { useVerifyFlow, VerifySheet } from "./VerifySheet";
 
 const m = vi.hoisted(() => ({
   status: undefined as unknown,
@@ -593,5 +593,122 @@ describe("VerifySheet", () => {
         { step: "start", intent: "take" },
       ]);
     });
+  });
+});
+
+/** The flow on a page, as the home page shows it, with the typed-number form. */
+function Inline({ phone = true }: { phone?: boolean }) {
+  const flow = useVerifyFlow({ onVerified, phone });
+  return <main>{flow.body}</main>;
+}
+
+describe("signing in by a typed number", () => {
+  const PHONE_START = {
+    verificationId: "v2",
+    secret: "sec2",
+    maskedPhone: "+971 50 ••• 4567",
+  };
+
+  it("is not offered unless asked for", () => {
+    ui();
+    expect(screen.queryByLabelText(t.verify.phoneInputLabel)).toBeNull();
+    render(<Inline phone={false} />);
+    expect(screen.queryByLabelText(t.verify.phoneInputLabel)).toBeNull();
+  });
+
+  it("sends the number with the country the phone's clock suggests", async () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      timeZone: "Asia/Riyadh",
+    } as Intl.ResolvedDateTimeFormatOptions);
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify(PHONE_START)),
+    );
+    const user = userEvent.setup();
+    render(<Inline />);
+    const country = screen.getByLabelText(t.verify.countryLabel);
+    expect(country).toHaveValue("SA");
+    await user.type(
+      screen.getByLabelText(t.verify.phoneInputLabel),
+      "0551234567",
+    );
+    await user.click(
+      screen.getByRole("button", { name: t.verify.phoneSubmit }),
+    );
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://x.convex.site/api/verification/phone");
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      phone: "0551234567",
+      country: "SA",
+    });
+    // The PIN step says where the code went, and when it can come again.
+    expect(await screen.findByText(t.verify.pinTitle)).toBeInTheDocument();
+    expect(
+      screen.getByText(new RegExp(t.verify.pinHintPhone)),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/تستطيع طلبه مرة أخرى بعد 1:00/),
+    ).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it("an empty number sends nothing", async () => {
+    const user = userEvent.setup();
+    render(<Inline />);
+    await user.click(
+      screen.getByRole("button", { name: t.verify.phoneSubmit }),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("a refused number says why under the number, not under the WhatsApp button", async () => {
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ error: "invalid_phone" }), {
+          status: 400,
+        }),
+    );
+    const user = userEvent.setup();
+    render(<Inline />);
+    const input = screen.getByLabelText(t.verify.phoneInputLabel);
+    await user.type(input, "12");
+    await user.click(
+      screen.getByRole("button", { name: t.verify.phoneSubmit }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(t.verify.errors.invalid_phone);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(t.verify.errors.invalid_phone);
+  });
+
+  it("a typed number's name step has no «ليس رقمي»: the PIN already proved it", () => {
+    localStorage.setItem(
+      "wirdak.verify",
+      JSON.stringify({
+        verificationId: "v2",
+        secret: "sec2",
+        expiresAt: Date.now() + 60_000,
+        via: "phone",
+      }),
+    );
+    m.status = { status: "matched", maskedPhone: "+971 50 ••• 4567" };
+    render(<Inline />);
+    expect(screen.getByLabelText(t.verify.nameLabel)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.verify.notMe })).toBeNull();
+  });
+
+  it("the WhatsApp way's name step keeps «ليس رقمي»", () => {
+    localStorage.setItem(
+      "wirdak.verify",
+      JSON.stringify({
+        verificationId: "v1",
+        secret: "sec",
+        expiresAt: Date.now() + 60_000,
+      }),
+    );
+    m.status = { status: "matched", maskedPhone: "+971 50 ••• 4567" };
+    render(<Inline />);
+    expect(
+      screen.getByRole("button", { name: t.verify.notMe }),
+    ).toBeInTheDocument();
   });
 });

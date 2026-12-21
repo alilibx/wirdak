@@ -8,6 +8,7 @@ import { HomePage } from "./HomePage";
 const m = vi.hoisted(() => ({
   me: undefined as unknown,
   mine: undefined as unknown,
+  settings: undefined as unknown,
   token: undefined as string | undefined,
   stored: null as string | null,
   clear: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("convex/react", async () => {
   return {
     useQuery: (ref: never) => {
       const name = getFunctionName(ref);
+      if (name === "publicSettings:get") return m.settings;
       return name === "sessions:me" ? m.me : m.mine;
     },
   };
@@ -65,6 +67,7 @@ vi.mock("../features/verify/VerifySheet", async () => {
       intent?: unknown;
       onVerified: () => void;
       startLabel?: string;
+      phone?: boolean;
     }) => {
       // Saved progress resumes past the start, as the real hook does.
       const [step, setStep] = useState(() =>
@@ -79,7 +82,11 @@ vi.mock("../features/verify/VerifySheet", async () => {
         v: { step, reset: () => setStep("start") },
         close: m.flowClose,
         body: (
-          <div data-testid="flow" data-intent={JSON.stringify(o.intent)}>
+          <div
+            data-testid="flow"
+            data-intent={JSON.stringify(o.intent)}
+            data-phone={String(o.phone)}
+          >
             {step === "start" ? (
               <button onClick={() => setStep("waiting")}>{o.startLabel}</button>
             ) : (
@@ -147,6 +154,7 @@ describe("HomePage", () => {
     m.clear.mockReset();
     m.me = { displayName: "أبو علي", maskedPhone: "x" };
     m.mine = [];
+    m.settings = undefined;
     localStorage.clear();
   });
 
@@ -457,6 +465,21 @@ describe("HomePage", () => {
       expect(
         landedOn({ kind: "create", name: "ختمة", schedule: "daily" }),
       ).toBe("stayed home");
+    });
+
+    it("offers a typed number only while the admin setting is on", () => {
+      const phoneOffered = () => {
+        const view = renderHome();
+        const offered = screen.getByTestId("flow").dataset.phone;
+        view.unmount();
+        return offered;
+      };
+      m.settings = undefined;
+      expect(phoneOffered()).toBe("false");
+      m.settings = { phoneSignInOn: false };
+      expect(phoneOffered()).toBe("false");
+      m.settings = { phoneSignInOn: true };
+      expect(phoneOffered()).toBe("true");
     });
 
     it("is not offered when signed in", () => {

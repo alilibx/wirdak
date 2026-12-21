@@ -501,7 +501,7 @@ test("a returning number signs in without a name and keeps its own", async () =>
   ).toMatchObject({ displayName: "سعيد" });
 });
 
-test("a PIN for an account deleted meanwhile, with no name to start a new one, has expired", async () => {
+test("a PIN for an account deleted meanwhile goes on as a new number: the name, then a new account", async () => {
   const t = convexTest(schema, modules);
   const personId = await addPerson(t);
   const v = await start(t, "");
@@ -509,11 +509,17 @@ test("a PIN for an account deleted meanwhile, with no name to start a new one, h
   await t.run((ctx) => ctx.db.delete(personId));
 
   const pin = pinsSent()[0]!;
+  expect(await confirmPin(t, v, pin)).toEqual({ error: "name_required" });
+  expect((await status(t, v)).status).toBe("matched");
+  // The PIN is spent: only the claim, with a name, goes on.
   expect(await confirmPin(t, v, pin)).toEqual({ error: "expired" });
-  expect((await status(t, v)).status).toBe("expired");
-  expect(await confirmPin(t, v, pin)).toEqual({ error: "expired" });
-  expect(await t.run((ctx) => ctx.db.query("people").collect())).toEqual([]);
   expect(await sessionCount(t)).toBe(0);
+
+  const res = await claim(t, v, "iPhone Safari", "سعيد");
+  if (!("sessionToken" in res)) throw new Error(JSON.stringify(res));
+  expect(
+    await t.query(api.sessions.me, { sessionToken: res.sessionToken }),
+  ).toMatchObject({ displayName: "سعيد" });
 });
 
 test("new number: start → message → matched → claim → session", async () => {
@@ -1473,4 +1479,252 @@ test("an organizer an admin set up, named a rota co-organizer, joins that khatma
       (k) => k.inviteCode,
     ),
   ).toEqual(["rotacode"]);
+});
+
+// ---------------------------------------------------------------------------
+// Signing in by a typed number
+
+async function phoneSignInOn(t: T, on = true) {
+  await t.run((ctx) =>
+    ctx.db.insert("settings", {
+      key: "phoneSignInOn",
+      value: on,
+      updatedAt: NOW,
+    }),
+  );
+}
+
+async function startByPhone(
+  t: T,
+  phone = "050 123 4567",
+  /** `null` sends no country. */
+  country: string | null = "AE",
+  clientKey = "client-1",
+) {
+  return await t.action(internal.verification.startByPhoneInternal, {
+    phone,
+    clientKey,
+    ip: "203.0.113.7",
+    ...(country === null ? {} : { country }),
+  });
+}
+
+async function startedByPhone(t: T, phone?: string): Promise<Started> {
+  const res = await startByPhone(t, phone);
+  if ("error" in res) throw new Error(res.error);
+  return { ...res, code: "", waNumber: "", message: "" };
+}
+
+test("a typed number is refused while the switch is off, and nothing is sent", async () => {
+  const t = convexTest(schema, modules);
+  expect(await startByPhone(t)).toEqual({ error: "phone_signin_off" });
+  expect(sent).toEqual([]);
+  expect(await t.run((ctx) => ctx.db.query("verifications").collect())).toEqual(
+    [],
+  );
+});
+
+test("a new typed number: the PIN template, then the name, then a new account", async () => {
+  const t = convexTest(schema, modules);
+  await phoneSignInOn(t);
+  const v = await startedByPhone(t);
+  // The template only: a number that never messaged us gets no free-form text.
+  expect(sent.map((s) => s.to)).toEqual([PHONE]);
+  expect(sent[0]!.body).toMatch(PIN_RE);
+  expect(await status(t, v)).toEqual({
+    status: "needs_pin",
+    maskedPhone: "+971 50 ••• 4567",
+  });
+
+  const pin = pinsSent()[0]!;
+  expect(await confirmPin(t, v, otherPin(pin))).toEqual({
+    error: "wrong_pin",
+  });
+  expect(await confirmPin(t, v, pin)).toEqual({ error: "name_required" });
+  expect((await status(t, v)).status).toBe("matched");
+  expect(await claim(t, v, "iPhone Safari")).toEqual({
+    error: "name_required",
+  });
+
+  const res = await claim(t, v, "iPhone Safari", "أم يوسف");
+  if (!("sessionToken" in res)) throw new Error(JSON.stringify(res));
+  expect(
+    await t.query(api.sessions.me, { sessionToken: res.sessionToken }),
+  ).toMatchObject({ displayName: "أم يوسف" });
+  const people = await t.run((ctx) => ctx.db.query("people").collect());
+  expect(people.map((p) => p.phone)).toEqual([E164]);
+});
+
+test("a returning typed number signs in with the PIN alone and keeps its name", async () => {
+  const t = convexTest(schema, modules);
+  await phoneSignInOn(t);
+  await addPerson(t);
+  const v = await startedByPhone(t, "+971501234567");
+  const res = await confirmPin(t, v, pinsSent()[0]!);
+  if (!("sessionToken" in res)) throw new Error(JSON.stringify(res));
+  expect(
+    await t.query(api.sessions.me, { sessionToken: res.sessionToken }),
+  ).toMatchObject({ displayName: "سعيد" });
+  expect(await t.run((ctx) => ctx.db.query("people").collect())).toHaveLength(
+    1,
+  );
+});
+
+test("a typed number is read in the chosen country unless it has its own code", async () => {
+  const t = convexTest(schema, modules);
+  await phoneSignInOn(t);
+  // Arabic digits, spaces and a leading 0, read as a UAE number.
+  await startedByPhone(t, "٠٥٠ ١٢٣ ٤٥٦٧");
+  // `+` or `00` wins over the country.
+  expect("error" in (await startByPhone(t, "00201012345678", "AE"))).toBe(
+    false,
+  );
+  expect(sent.map((s) => s.to)).toEqual([PHONE, "201012345678"]);
+
+  for (const [phone, country] of [
+    ["0501234567", null],
+    ["0501234567", "ZZ"],
+    ["0501234567", "ae"],
+    ["12", "AE"],
+    ["+971 4 123 4567", "AE"], // a landline gets no WhatsApp
+    ["not a number", "AE"],
+  ] as const) {
+    expect(await startByPhone(t, phone, country, "client-2")).toEqual({
+      error: "invalid_phone",
+    });
+  }
+  expect(sent).toHaveLength(2);
+});
+
+test("one number gets at most three codes an hour, whoever asks", async () => {
+  const t = convexTest(schema, modules);
+  await phoneSignInOn(t);
+  for (const client of ["a", "b", "c"]) {
+    expect("error" in (await startByPhone(t, undefined, "AE", client))).toBe(
+      false,
+    );
+  }
+  expect(await startByPhone(t, undefined, "AE", "d")).toEqual({
+    error: "rate_limited",
+  });
+  expect(sent).toHaveLength(3);
+  // Another number is not held back.
+  expect("error" in (await startByPhone(t, "0501234568", "AE", "d"))).toBe(
+    false,
+  );
+});
+
+test("when Graph refuses the template, the page hears so and the attempt closes", async () => {
+  const t = convexTest(schema, modules);
+  await phoneSignInOn(t);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init: RequestInit) => {
+      const payload = JSON.parse(String(init.body)) as { to: string };
+      sent.push({ to: payload.to, body: describeMessage(payload) });
+      return new Response('{"error":{"code":132001}}', { status: 400 });
+    }),
+  );
+  expect(await startByPhone(t)).toEqual({ error: "send_failed" });
+  // One try at the template, and no text fallback outside the 24-hour window.
+  expect(sent).toHaveLength(1);
+  const rows = await t.run((ctx) => ctx.db.query("verifications").collect());
+  expect(rows.map((r) => [r.status, r.pinHash])).toEqual([
+    ["expired", undefined],
+  ]);
+});
+
+test("a blocked typed number gets the same answer and no message", async () => {
+  const t = convexTest(schema, modules);
+  await phoneSignInOn(t);
+  const adminId = await t.run((ctx) =>
+    ctx.db.insert("admins", {
+      phone: "+971500000099",
+      addedBy: null,
+      addedAt: 0,
+    }),
+  );
+  await t.run((ctx) =>
+    ctx.db.insert("blockedPhones", {
+      phone: E164,
+      blockedBy: adminId,
+      at: NOW,
+      note: null,
+    }),
+  );
+  expect(await startByPhone(t)).toMatchObject({
+    maskedPhone: "+971 50 ••• 4567",
+  });
+  expect(sent).toEqual([]);
+});
+
+test("a typed-number sign-in expires on time and is counted as started", async () => {
+  const t = convexTest(schema, modules);
+  await phoneSignInOn(t);
+  const v = await startedByPhone(t);
+  vi.advanceTimersByTime(TEN_MIN);
+  await t.finishInProgressScheduledFunctions();
+  expect((await status(t, v)).status).toBe("expired");
+  expect(await confirmPin(t, v, pinsSent()[0]!)).toEqual({ error: "expired" });
+});
+
+test("phone over HTTP: CORS, the answer, and error codes", async () => {
+  const t = convexTest(schema, modules);
+  const post = (body: unknown, origin = SITE) =>
+    t.fetch("/api/verification/phone", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+
+  const off = await post({
+    phone: "0501234567",
+    country: "AE",
+    clientKey: "c1",
+  });
+  expect(off.status).toBe(403);
+  expect(await off.json()).toEqual({ error: "phone_signin_off" });
+
+  await phoneSignInOn(t);
+  const pre = await t.fetch("/api/verification/phone", {
+    method: "OPTIONS",
+    headers: { Origin: SITE, "Access-Control-Request-Method": "POST" },
+  });
+  expect(pre.status).toBe(204);
+  expect(pre.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
+
+  const ok = await post({
+    phone: "0501234567",
+    country: "AE",
+    clientKey: "c1",
+  });
+  expect(ok.status).toBe(200);
+  expect(ok.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
+  const body = (await ok.json()) as {
+    verificationId: Id<"verifications">;
+    secret: string;
+    maskedPhone: string;
+  };
+  expect(body.maskedPhone).toBe("+971 50 ••• 4567");
+  expect(body.secret.length).toBeGreaterThanOrEqual(40);
+  // The row keeps only hashes: no secret and no PIN.
+  const row = await t.run((ctx) => ctx.db.get(body.verificationId));
+  expect(row).toMatchObject({ status: "needs_pin", phone: E164 });
+  expect(JSON.stringify(row)).not.toContain(body.secret);
+  expect(JSON.stringify(row)).not.toContain(pinsSent()[0]!);
+
+  const bad = await post({ phone: "12", country: "AE", clientKey: "c1" });
+  expect(bad.status).toBe(400);
+  expect(await bad.json()).toEqual({ error: "invalid_phone" });
+  expect((await post({ phone: 5, clientKey: "c1" })).status).toBe(400);
+  expect((await post({ phone: "0501234567" })).status).toBe(400);
+  expect((await post("{not json")).status).toBe(400);
+  expect(
+    (
+      await post(
+        { phone: "0501234567", country: "AE", clientKey: "c1" },
+        "https://evil.example",
+      )
+    ).status,
+  ).toBe(403);
 });

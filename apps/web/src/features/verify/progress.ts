@@ -18,6 +18,8 @@ export type Progress = {
   /** The prefilled wa.me link (it carries the one-time code only), so a reload can reopen WhatsApp. */
   waUrl?: string;
   intent?: VerifyIntent;
+  /** Started by typing a number: the PIN went to it first. Never the number itself. */
+  via?: "phone";
 };
 
 export function saveProgress(progress: Progress): void {
@@ -81,6 +83,7 @@ export function loadProgress(): Progress | null {
         expiresAt: p.expiresAt,
         ...(typeof p.waUrl === "string" ? { waUrl: p.waUrl } : {}),
         ...(intent ? { intent } : {}),
+        ...(p.via === "phone" ? { via: "phone" as const } : {}),
       };
     }
   } catch {
