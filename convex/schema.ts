@@ -79,6 +79,11 @@ export default defineSchema({
     surface: v.optional(v.literal("admin")),
     /** The allowlisted admin with this phone, for an admin sign-in that found one. */
     adminId: v.optional(v.id("admins")),
+    /**
+     * An admin sign-in's browser and network, hashed (`adminTrustKeys`): trusted once it
+     * finishes with the PIN.
+     */
+    trustKeys: v.optional(v.array(v.string())),
     createdAt: v.number(),
     expiresAt: v.number(),
   })
@@ -114,8 +119,14 @@ export default defineSchema({
     searchName: v.optional(v.string()),
     /** A rota khatma's reading days that reached 30 ajza'; missing means not yet counted. */
     completedDays: v.optional(v.number()),
+    /**
+     * The secret in a rota khatma's public status link (`/s/<token>`), which shows
+     * its progress to anyone without signing in. Missing means the link is off.
+     */
+    publicToken: v.optional(v.string()),
   })
     .index("by_inviteCode", ["inviteCode"])
+    .index("by_publicToken", ["publicToken"])
     .index("by_joinCode", ["joinCode"])
     .index("by_kind", ["kind"])
     .index("by_creator", ["creatorPersonId"])
@@ -631,6 +642,20 @@ export default defineSchema({
     .index("by_request", ["requestId", "createdAt"])
     .index("by_screenshot", ["screenshotId"])
     .index("by_voice", ["voiceId"]),
+
+  /**
+   * A browser or network an admin finished signing in from (`lib/adminTrust.ts`): its admin
+   * sign-in starts skip the shared per-minute cap, so a flood of starts from elsewhere can't
+   * lock admins out.
+   */
+  adminTrust: defineTable({
+    /** A hashed trust key: never a raw client key or IP. */
+    keyHash: v.string(),
+    adminId: v.id("admins"),
+    expiresAt: v.number(),
+  })
+    .index("by_keyHash", ["keyHash"])
+    .index("by_expiresAt", ["expiresAt"]),
 
   adminSessions: defineTable({
     adminId: v.id("admins"),

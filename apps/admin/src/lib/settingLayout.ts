@@ -126,6 +126,7 @@ export const SETTING_LAYOUT: Record<
         "poolActionsPerPersonPerMinute",
         "nameChangesPerPersonPerHour",
         "maxCoOrganizers",
+        "coOrganizerNamesPerKhatmaPerDay",
       ],
     },
     {
@@ -139,7 +140,13 @@ export const SETTING_LAYOUT: Record<
     },
     {
       section: "links",
-      keys: ["previewPerIpPerMinute", "handoffRedeemGlobalPerMinute"],
+      keys: [
+        "previewPerIpPerMinute",
+        "handoffRedeemGlobalPerMinute",
+        "publicStatusOn",
+        "publicStatusPerIpPerMinute",
+        "publicStatusGlobalPerMinute",
+      ],
     },
   ],
   sessions: [
@@ -177,7 +184,12 @@ export const SETTING_LAYOUT: Record<
     },
     {
       section: "rotaLimits",
-      keys: ["rotaMaxActivePerOrganizer", "rotaMaxSlotsPerPerson"],
+      keys: [
+        "rotaMaxActivePerOrganizer",
+        "rotaMaxSlotsPerPerson",
+        "rotaReassignsPerKhatmaPerHour",
+        "rotaMarksPerKhatmaPerHour",
+      ],
     },
     {
       section: "rotaMiss",

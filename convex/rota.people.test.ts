@@ -1216,6 +1216,36 @@ test("people lists the open join requests, oldest first, with the number masked"
   expect(JSON.stringify(view?.requests)).not.toContain("1112233");
 });
 
+test("a request from a number hidden from the organizer shows no number at all", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  // They came to the organizer from a pool khatma: their saved contact has no number.
+  await t.run(async (ctx) => {
+    const personId = await ctx.db.insert("people", {
+      phone: "+971501112233",
+      displayName: "خالد",
+      verifiedAt: 0,
+      timeZone: "Asia/Dubai",
+      lastSeenAt: NOW,
+    });
+    await ctx.db.insert("rotaContacts", {
+      ownerPersonId: s.personId,
+      name: "خالد",
+      phone: null,
+      personId,
+      createdAt: NOW,
+    });
+  });
+  const hidden = await request(t, s);
+  const shown = await request(t, s, { phone: "+971502223344" });
+  const view = await people(t, s);
+  expect(view?.requests).toMatchObject([
+    { id: hidden, phoneMasked: null },
+    { id: shown, phoneMasked: "+971 50 ••• 3344" },
+  ]);
+  expect(JSON.stringify(view?.requests)).not.toContain("2233");
+});
+
 test("accepting a request places the person on that juz' as joined and closes the request", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t);

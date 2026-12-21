@@ -47,6 +47,8 @@ const organizerFunctions = {
   coOrganizers: api.coOrganizers.list,
   setCoOrganizer: api.coOrganizers.set,
   removeCoOrganizer: api.coOrganizers.remove,
+  publicLink: api.rota.publicLink,
+  setPublicLink: api.rota.setPublicLink,
 };
 
 /** The same function, taking a `RotaScope` where the organizer's takes its token and invite code. */
@@ -71,7 +73,9 @@ type OrganizerOnly =
   | "handOver"
   | "coOrganizers"
   | "setCoOrganizer"
-  | "removeCoOrganizer";
+  | "removeCoOrganizer"
+  | "publicLink"
+  | "setPublicLink";
 
 /** The functions behind the rota screens, and the scope they are called with. */
 export type RotaBackend = {

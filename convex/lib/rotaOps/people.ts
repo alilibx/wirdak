@@ -155,7 +155,11 @@ export type PeopleView = {
   requests: {
     id: Id<"rotaJoinRequests">;
     name: string | null;
-    phoneMasked: string;
+    /**
+     * Null when the number would stay hidden once they join (`numberHiddenFrom`): even
+     * masked, it gives away most of the digits.
+     */
+    phoneMasked: string | null;
     createdAt: number;
   }[];
   target: { number: number; date: string | null; isFirst: boolean };
@@ -432,12 +436,16 @@ export async function people(
     archived: isArchived(khatma),
     daysKind: readingDaysKind(rota.days),
     joinLink: khatmaJoinLink(khatma, env("WHATSAPP_PUBLIC_NUMBER")),
-    requests: requests.map((r) => ({
-      id: r._id,
-      name: r.profileName,
-      phoneMasked: maskPhone(r.phone),
-      createdAt: r.createdAt,
-    })),
+    requests: await Promise.all(
+      requests.map(async (r) => ({
+        id: r._id,
+        name: r.profileName,
+        phoneMasked: (await requestNumberHidden(ctx, khatma, r.phone, actor))
+          ? null
+          : maskPhone(r.phone),
+        createdAt: r.createdAt,
+      })),
+    ),
     target: {
       number: target.number,
       date: target.date,
@@ -1363,6 +1371,29 @@ export async function addSaved(
 
 // ---------------------------------------------------------------------------
 // Joining
+
+/**
+ * Whether a join request's number is one that would be hidden once accepted: hidden from the
+ * owner, or from the organizer looking. An admin (no `personId`) sees it.
+ */
+async function requestNumberHidden(
+  ctx: QueryCtx,
+  khatma: Doc<"khatmas">,
+  phone: string,
+  actor: Actor,
+): Promise<boolean> {
+  if (actor.personId === null) return false;
+  const person = await ctx.db
+    .query("people")
+    .withIndex("by_phone", (q) => q.eq("phone", phone))
+    .first();
+  if (!person) return false;
+  return (
+    (await numberHiddenFrom(ctx, khatma.creatorPersonId, person._id)) ||
+    (actor.personId !== khatma.creatorPersonId &&
+      (await numberHiddenFrom(ctx, actor.personId, person._id)))
+  );
+}
 
 /**
  * Whether this person's number stays hidden from the organizer: they came in

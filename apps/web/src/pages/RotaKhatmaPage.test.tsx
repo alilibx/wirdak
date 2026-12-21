@@ -106,6 +106,8 @@ vi.mock("convex/react", async () => {
       if (name === "publicSettings:get") return undefined;
       // The Settings tab's co-organizer list waits on its own query.
       if (name.includes("oOrganizers")) return undefined;
+      // So does its public link.
+      if (name === "rota:publicLink") return undefined;
       throw new Error(`unexpected query ${name}`);
     },
     useMutation: (ref: never) =>

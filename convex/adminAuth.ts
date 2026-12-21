@@ -7,6 +7,7 @@ import {
   deleteAdminSessions,
   resolveAdminSession,
 } from "./lib/adminSession";
+import { trustAdminKeys } from "./lib/adminTrust";
 import { randomToken, sha256Hex, timingSafeEqual } from "./lib/crypto";
 import { normalizeDigits } from "./lib/digits";
 import { getSetting } from "./lib/settings";
@@ -62,6 +63,8 @@ export const confirmPinInternal = internalMutation({
       expiresAt: now + ADMIN_SESSION_TTL_MS,
     });
     await ctx.db.patch(doc._id, { status: "claimed", pinHash: undefined });
+    // This browser and network may start a sign-in even while others flood the starts.
+    await trustAdminKeys(ctx, admin._id, doc.trustKeys ?? []);
     return { kind: "ok", phone: doc.phone };
   },
 });

@@ -342,6 +342,8 @@ export const ar = {
       not_member: "لم يعد هذا الشخص في الختمة. أعد تحميل الصفحة.",
       self: "أنت صاحب الختمة.",
       not_found: "لم نجد هذا المنظّم المساعد. أعد تحميل الصفحة.",
+      rate_limited:
+        "سمّيتَ منظّمين مساعدين كثيرين في هذه الختمة اليوم. حاول غداً بإذن الله.",
     } as Record<string, string>,
   },
   archive: {
@@ -651,6 +653,8 @@ export const ar = {
       past: "هذا اليوم مضى.",
       archived: "هذه الختمة مؤرشفة، فلا يمكن تغييرها.",
       not_archived: "أرشِف الختمة أولاً، ثم ابدأ منها من جديد أو احذفها.",
+      too_many_changes:
+        "تغييرات كثيرة في أجزاء هذه الختمة خلال الساعة الأخيرة. انتظر قليلاً ثم حاول مرة أخرى.",
       // A second reader on a juz': refused by any of the add screens.
       not_full: "لا تُشارَك الأجزاء إلا بعد أن يكون لكل جزء قارئ.",
       sharing_off: "مشاركة الجزء غير متاحة الآن.",
@@ -756,8 +760,9 @@ export const ar = {
     resumedStillStoppedMe:
       "بدأ عدّ أجزائك من جديد، لكنك أوقفت رسائل الختمة بنفسك، فلن تصلك حتى ترسل رسالة الانضمام مرة أخرى.",
     requestsHeading: "طلبات الانضمام",
-    requestLine: (name: string | null, phone: string) =>
-      name ? `${name} · ${phone}` : phone,
+    /** The number is null when it stays hidden from the organizer. */
+    requestLine: (name: string | null, phone: string | null) =>
+      name && phone ? `${name} · ${phone}` : (name ?? phone ?? "طلب انضمام"),
     requestJuz: "جزؤه",
     acceptRequest: "أضفه واختر جزأه",
     /** Every juz' has a reader: the request joins one as its second reader. */
@@ -1130,6 +1135,37 @@ export const ar = {
     nameLabel: "اسم الختمة",
     timeZoneLabel: "التوقيت",
     timeZoneHint: "كل الأوقات بهذا التوقيت.",
+  },
+  publicStatus: {
+    // The organizer's settings
+    heading: "رابط المتابعة العام",
+    hint: "صفحة يفتحها أي أحد معه الرابط دون تسجيل دخول، فيرى كم جزءاً قُرئ اليوم. لا تُظهر أسماء القرّاء ولا أرقامهم.",
+    turnOn: "أنشئ الرابط",
+    linkLabel: "رابط المتابعة",
+    copy: "انسخ الرابط",
+    copied: "نسخنا الرابط.",
+    renew: "رابط جديد",
+    renewHint:
+      "إن وصل الرابط إلى من لا تريد، أنشئ رابطاً جديداً: يتوقف القديم خلال دقيقتين.",
+    renewed: "أنشأنا رابطاً جديداً. يتوقف القديم خلال دقيقتين.",
+    turnOff: "أوقف الرابط",
+    turnedOff: "أوقفنا الرابط. يتوقف خلال دقيقتين.",
+    // The public page
+    pageLabel: "متابعة الختمة",
+    readOnly: "صفحة للمتابعة فقط، تتحدّث كل دقيقة.",
+    loading: "نحمّل حالة الختمة…",
+    notFound:
+      "هذا الرابط لا يعمل. ربما أوقفه منظّم الختمة أو استبدله برابط جديد.",
+    rateLimited: "طلبات كثيرة في وقت قصير. حاول بعد دقيقة.",
+    unavailable: "تعذّر عرض الختمة الآن. حاول بعد قليل.",
+    notStarted: "لم تبدأ الختمة بعد.",
+    noDayToday: "لا قراءة اليوم.",
+    paused: "الختمة موقوفة الآن.",
+    archived: "انتهت هذه الختمة.",
+    nextOn: (number: number, date: string, time: string) =>
+      `التالي: الختمة ${toWesternDigits(number)} · ${date} ${time}`,
+    completedDays: (n: number) =>
+      `الختمات المكتملة حتى الآن: ${toWesternDigits(n)}`,
   },
   share: {
     inviteButton: "ادعُ أحبابك",

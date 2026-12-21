@@ -4,6 +4,7 @@ import { httpAction, type ActionCtx } from "./_generated/server";
 import { reporterHash } from "./help";
 import { hmacSha256Hex, timingSafeEqual } from "./lib/crypto";
 import { cleanContext } from "./lib/help";
+import { PUBLIC_TOKEN_RE } from "./lib/publicStatus";
 import { DISPLAY_NAME_INPUT_MAX } from "./lib/text";
 import {
   adminSiteUrl,
@@ -516,26 +517,34 @@ http.route({
 });
 
 // ---------------------------------------------------------------------------
+// The website's own Vercel functions: they prove themselves with
+// `PREVIEW_SECRET` and vouch for the visitor's IP, which Convex can't see.
+
+/** The visitor's IP as the Vercel function passed it, or null for any other caller. */
+function vouchedIp(req: Request): string | null {
+  const expected = env("PREVIEW_SECRET");
+  const secret = req.headers.get("X-Preview-Secret");
+  if (
+    expected === undefined ||
+    expected === "" ||
+    secret === null ||
+    !timingSafeEqual(secret, expected)
+  ) {
+    return null;
+  }
+  // Bounded: it becomes part of a rate-limit key.
+  return (req.headers.get("X-Visitor-Ip") ?? "unknown").slice(0, MAX_IP);
+}
+
 // GET /api/preview: the data behind a WhatsApp link preview. Called only by the
-// Vercel function that serves /j/:code; it vouches for the visitor's IP.
+// Vercel function that serves /j/:code.
 
 http.route({
   path: "/api/preview",
   method: "GET",
   handler: httpAction(async (ctx, req) => {
-    const expected = env("PREVIEW_SECRET");
-    const secret = req.headers.get("X-Preview-Secret");
-    if (
-      expected === undefined ||
-      expected === "" ||
-      secret === null ||
-      !timingSafeEqual(secret, expected)
-    ) {
-      return new Response(null, { status: 401 });
-    }
-
-    // Bounded: it becomes part of a rate-limit key.
-    const ip = (req.headers.get("X-Visitor-Ip") ?? "unknown").slice(0, MAX_IP);
+    const ip = vouchedIp(req);
+    if (ip === null) return new Response(null, { status: 401 });
     if (!(await ctx.runMutation(internal.preview.allowHit, { ip }))) {
       return json(429, { error: "rate_limited" }, {});
     }
@@ -545,6 +554,30 @@ http.route({
       inviteCode: (params.get("code") ?? "").slice(0, MAX_CLIENT_KEY),
       from: params.get("from")?.slice(0, MAX_CLIENT_KEY) ?? null,
     });
+    if (found === null) return json(404, { error: "not_found" }, {});
+    return json(200, found, {});
+  }),
+});
+
+// GET /api/status?token=: a rota khatma's public status page. Called only by the
+// Vercel function behind /api/status on the website, whose CDN cache absorbs
+// most visits; this is the second line, rate-limited per IP and overall.
+
+http.route({
+  path: "/api/status",
+  method: "GET",
+  handler: httpAction(async (ctx, req) => {
+    const ip = vouchedIp(req);
+    if (ip === null) return new Response(null, { status: 401 });
+    const token = new URL(req.url).searchParams.get("token") ?? "";
+    // A malformed token costs no write and no read.
+    if (!PUBLIC_TOKEN_RE.test(token)) {
+      return json(404, { error: "not_found" }, {});
+    }
+    if (!(await ctx.runMutation(internal.publicStatus.allowHit, { ip }))) {
+      return json(429, { error: "rate_limited" }, {});
+    }
+    const found = await ctx.runQuery(internal.publicStatus.lookup, { token });
     if (found === null) return json(404, { error: "not_found" }, {});
     return json(200, found, {});
   }),

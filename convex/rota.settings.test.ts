@@ -687,6 +687,17 @@ test("pause dates: only reading dates, never past or started ones", async () => 
   expect((await settings(t, s))?.pauseDates).toEqual(["2027-01-29"]);
 });
 
+test("pause dates go at most a year ahead, so they can't pile up without end", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  // Fridays: 2028-01-14 is 364 days ahead, 2028-01-21 is 371.
+  expect(await pauseDate(t, s, "add", "2028-01-14")).toEqual({ ok: true });
+  expect(await pauseDate(t, s, "add", "2028-01-21")).toEqual({
+    error: "not_reading_date",
+  });
+  expect((await settings(t, s))?.pauseDates).toEqual(["2028-01-14"]);
+});
+
 test("a pause date added then removed restores that date", async () => {
   const t = convexTest(schema, modules);
   const s = await setup(t, {

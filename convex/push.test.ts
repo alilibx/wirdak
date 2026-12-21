@@ -79,7 +79,7 @@ async function join(t: T, khatmaId: Id<"khatmas">, who: Who) {
 }
 
 const keys = (n: number) => ({
-  endpoint: `https://push.example/${n}`,
+  endpoint: `https://fcm.googleapis.com/fcm/send/${n}`,
   p256dh: `p${n}`,
   auth: `a${n}`,
 });
@@ -139,12 +139,40 @@ test("subscribe needs a session and a plausible endpoint", async () => {
   expect(
     await t.mutation(api.push.subscribe, {
       sessionToken: ali.token,
-      endpoint: "https://push.example/x",
+      endpoint: "https://fcm.googleapis.com/fcm/send/x",
       p256dh: "",
       auth: "a",
     }),
   ).toEqual({ ok: false });
   expect(await subscriptions(t)).toHaveLength(0);
+});
+
+test("subscribe keeps only the browsers' push services, so the server never posts elsewhere", async () => {
+  const t = convexTest(schema, modules);
+  const ali = await setup(t);
+  for (const endpoint of [
+    "https://attacker.example/collect",
+    "https://169.254.169.254/latest/meta-data",
+    "https://fcm.googleapis.com.attacker.example/x",
+  ]) {
+    expect(
+      await t.mutation(api.push.subscribe, {
+        sessionToken: ali.token,
+        endpoint,
+        p256dh: "p",
+        auth: "a",
+      }),
+    ).toEqual({ ok: false });
+  }
+  expect(await subscriptions(t)).toHaveLength(0);
+  expect(
+    await t.mutation(api.push.subscribe, {
+      sessionToken: ali.token,
+      endpoint: "https://web.push.apple.com/QGuQyavXutnMPC",
+      p256dh: "p",
+      auth: "a",
+    }),
+  ).toEqual({ ok: true });
 });
 
 test("subscribing an endpoint already owned by another person moves it", async () => {
@@ -243,7 +271,10 @@ test("removeGone deletes subscriptions and markPushed stamps the note", async ()
   await t.mutation(api.push.subscribe, { sessionToken: ali.token, ...keys(2) });
 
   await t.mutation(internal.push.removeGone, {
-    endpoints: [keys(1).endpoint, "https://push.example/unknown"],
+    endpoints: [
+      keys(1).endpoint,
+      "https://fcm.googleapis.com/fcm/send/unknown",
+    ],
   });
   expect((await subscriptions(t)).map((r) => r.endpoint)).toEqual([
     keys(2).endpoint,

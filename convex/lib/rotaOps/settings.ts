@@ -9,6 +9,7 @@ import {
 import { nameFields } from "../directory";
 import { isArchived } from "../khatma";
 import {
+  addDays,
   isDate,
   isReadingDate,
   isValidMissStop,
@@ -32,6 +33,11 @@ import { localDate, safeTimeZone } from "../wakingTime";
 
 /** How many reading dates the pause-date picker offers. */
 const UPCOMING_DATES = 8;
+/**
+ * How far ahead a pause date may be. The picker never offers more than a few weeks; the cap
+ * keeps a khatma with no end date from collecting pause dates without bound.
+ */
+const PAUSE_HORIZON_DAYS = 366;
 
 export type SettingsView = {
   name: string;
@@ -282,10 +288,12 @@ export async function addPauseDate(
   rota: RotaConfig,
   args: { date: string },
 ): Promise<{ ok: true } | { error: "not_reading_date" | "past" }> {
+  const today = localDate(Date.now(), rota.timeZone);
   if (
     !isDate(args.date) ||
     !isReadingDate(rota.days, rota.firstDate, args.date) ||
-    (rota.endDate !== null && args.date > rota.endDate)
+    (rota.endDate !== null && args.date > rota.endDate) ||
+    args.date > addDays(today, PAUSE_HORIZON_DAYS)
   ) {
     return { error: "not_reading_date" };
   }
@@ -295,7 +303,7 @@ export async function addPauseDate(
       q.eq("khatmaId", khatma._id).eq("date", args.date),
     )
     .first();
-  if (started || args.date < localDate(Date.now(), rota.timeZone)) {
+  if (started || args.date < today) {
     return { error: "past" };
   }
   if (!rota.pauseDates.includes(args.date)) {

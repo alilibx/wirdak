@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { adminMutation, adminQuery } from "./lib/adminSession";
+import { endpointHost, isPushServiceEndpoint } from "./lib/pushEndpoint";
 
 const MAX_ENDPOINT_LENGTH = 2048;
 const MAX_KEY_LENGTH = 256;
@@ -10,8 +11,12 @@ const MAX_KEY_LENGTH = 256;
 export const subscribe = adminMutation({
   args: { endpoint: v.string(), p256dh: v.string(), auth: v.string() },
   handler: async (ctx, args): Promise<null> => {
+    // The server posts to this URL, so only the browsers' push services are kept.
+    if (!isPushServiceEndpoint(args.endpoint)) {
+      console.warn("admin push endpoint refused", endpointHost(args.endpoint));
+      return null;
+    }
     if (
-      !args.endpoint.startsWith("https://") ||
       args.endpoint.length > MAX_ENDPOINT_LENGTH ||
       args.p256dh.length > MAX_KEY_LENGTH ||
       args.auth.length > MAX_KEY_LENGTH

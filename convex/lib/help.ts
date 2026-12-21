@@ -2,7 +2,7 @@ import { v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { checkFile, VOICE_MAX_SECONDS } from "./helpFiles";
+import { checkFile, discardUpload, VOICE_MAX_SECONDS } from "./helpFiles";
 import { khatmaByInviteCode } from "./khatma";
 
 const MAX_TEXT = 1000;
@@ -65,7 +65,7 @@ export async function cleanHelpInput(
   if (text !== null && text.length > MAX_TEXT) return { error: "too_long" };
   if (input.screenshotId !== null) {
     if (!allowScreenshot) {
-      await ctx.storage.delete(input.screenshotId);
+      await discardUpload(ctx, input.screenshotId);
       return { error: "bad_file" };
     }
     if (!(await checkFile(ctx, input.screenshotId, "screenshot"))) {
@@ -76,7 +76,7 @@ export async function cleanHelpInput(
   if (input.voiceId !== null) {
     const seconds = Math.round(input.voiceSeconds ?? 0);
     if (seconds < 1 || seconds > VOICE_MAX_SECONDS) {
-      await ctx.storage.delete(input.voiceId);
+      await discardUpload(ctx, input.voiceId);
       return { error: "bad_file" };
     }
     if (!(await checkFile(ctx, input.voiceId, "voice"))) {

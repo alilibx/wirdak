@@ -171,6 +171,7 @@ async function deleteBatch(
       | "handoffTokens"
       | "auditLog"
       | "adminSessions"
+      | "adminTrust"
       | "counters"
       | "waContacts"
     >;
@@ -246,6 +247,11 @@ export const purge = internalMutation({
       .query("adminSessions")
       .withIndex("by_expiresAt", (q) => q.lte("expiresAt", now))
       .take(BATCH + 1);
+    // An expired trust no longer lets an admin's browser skip the shared start limit.
+    const adminTrust = await ctx.db
+      .query("adminTrust")
+      .withIndex("by_expiresAt", (q) => q.lte("expiresAt", now))
+      .take(BATCH + 1);
 
     // Sign-in counters are read by the nightly rollup; a week later they're spent.
     const signInCutoff = dubaiDay(now) - SIGNIN_COUNTER_DAYS;
@@ -268,6 +274,7 @@ export const purge = internalMutation({
       await deleteBatch(ctx, handoffs),
       await deleteBatch(ctx, audit),
       await deleteBatch(ctx, adminSessions),
+      await deleteBatch(ctx, adminTrust),
     ].some(Boolean);
 
     if (more) await ctx.scheduler.runAfter(0, internal.maintenance.purge, {});

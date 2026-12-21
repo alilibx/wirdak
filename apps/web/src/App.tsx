@@ -17,6 +17,7 @@ import { HomePage } from "./pages/HomePage";
 import { KhatmaRoute } from "./pages/KhatmaPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OrganizerPage } from "./pages/OrganizerPage";
+import { PublicStatusPage } from "./pages/PublicStatusPage";
 import { RotaCreatePage } from "./pages/RotaCreatePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SignOutPage } from "./pages/SignOutPage";
@@ -59,6 +60,7 @@ export function App() {
                 path="/j/:inviteCode/settings"
                 element={<OrganizerPage />}
               />
+              <Route path="/s/:token" element={<PublicStatusPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/signout" element={<SignOutPage />} />
               <Route path="*" element={<NotFoundPage />} />

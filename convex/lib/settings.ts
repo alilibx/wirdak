@@ -61,6 +61,12 @@ export const SETTING_DEFAULTS = {
   handoffTtlMs: 30 * MINUTE,
   previewPerIpPerMinute: 30,
   handoffRedeemGlobalPerMinute: 60,
+  /** a rota khatma's public status page, per visitor IP */
+  publicStatusPerIpPerMinute: 30,
+  /** the same, for everyone together: the ceiling on what the page can cost */
+  publicStatusGlobalPerMinute: 600,
+  /** off hides every public status page at once */
+  publicStatusOn: true,
   maintenanceMode: false,
   announcement: null as string | null,
   /** Shown in the maintenance banner; null uses the website's own copy. */
@@ -101,6 +107,10 @@ export const SETTING_DEFAULTS = {
   /** active (not archived) rota khatmas one organizer may have */
   rotaMaxActivePerOrganizer: 2,
   rotaMaxSlotsPerPerson: 3,
+  /** a juz' given to someone else today, by any organizer of one khatma: each sends WhatsApp messages */
+  rotaReassignsPerKhatmaPerHour: 60,
+  /** a juz' marked read or unread from the app, by any organizer of one khatma */
+  rotaMarksPerKhatmaPerHour: 300,
   /**
    * reading days in a row with a juz' unread that stop a reader's messages, 0 for never;
    * the reader is warned at the two before. Each khatma can choose its own.
@@ -118,6 +128,8 @@ export const SETTING_DEFAULTS = {
   coOrganizersOn: true,
   /** co-organizers per khatma */
   maxCoOrganizers: 5,
+  /** naming someone a co-organizer pushes them a note, so each khatma names only so many a day */
+  coOrganizerNamesPerKhatmaPerDay: 10,
   /** starting values of the permission switches when someone is named */
   coOrganizerDefaultReadings: true,
   coOrganizerDefaultPeople: true,

@@ -13,6 +13,7 @@ import { randomToken } from "./lib/crypto";
 import { nameFields, refreshPerson, refreshPhone } from "./lib/directory";
 import { DEFAULT_GRACE } from "./lib/grace";
 import { isArchived } from "./lib/khatma";
+import { newPublicToken } from "./lib/publicStatus";
 import { checkRateLimit } from "./lib/rateLimit";
 import { randomJoinCode } from "./lib/rotaJoin";
 import {
@@ -41,6 +42,7 @@ import { khatmaTitle } from "./lib/whatsappTemplates";
 import { localDate } from "./lib/wakingTime";
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 /** Attempts at drawing an unused invite code; a collision is ~1e-20 likely. */
 const INVITE_CODE_ATTEMPTS = 3;
 
@@ -996,42 +998,88 @@ export const today = sessionQuery({
   },
 });
 
+/** An organizer's change refused once the khatma's hourly budget for it is spent. */
+type TooMany = { error: "too_many_changes" };
+
+/**
+ * Spends one of the khatma's hourly budget for an organizer's change to today's reads: one
+ * budget for all its organizers together, since what it costs (WhatsApp messages, cheers) is the
+ * khatma's. Checked after the caller is known to be an organizer, so nobody else can spend it.
+ * An admin's changes go through `adminRota` and are not counted.
+ */
+async function withinTodayBudget(
+  ctx: MutationCtx,
+  khatma: Doc<"khatmas">,
+  kind: "reassign" | "mark",
+): Promise<boolean> {
+  const [key, setting] =
+    kind === "reassign"
+      ? (["rotaReassign", "rotaReassignsPerKhatmaPerHour"] as const)
+      : (["rotaMark", "rotaMarksPerKhatmaPerHour"] as const);
+  return await checkRateLimit(
+    ctx,
+    `${key}:${khatma._id}`,
+    await getSetting(ctx, setting),
+    HOUR_MS,
+  );
+}
+
+/** Each one sends WhatsApp messages (to the new reader and the one it was taken from), so it is limited. */
 export const reassign = sessionMutation({
   args: {
     inviteCode: v.string(),
     readId: v.id("rotaReads"),
     participantId: v.id("rotaParticipants"),
   },
-  handler: async (ctx, args): ReturnType<typeof ops.reassign> => {
+  handler: async (
+    ctx,
+    args,
+  ): Promise<Awaited<ReturnType<typeof ops.reassign>> | TooMany> => {
     const { khatma, rota } = await requireRotaOrganizer(
       ctx,
       args.inviteCode,
       "readings",
     );
+    if (!(await withinTodayBudget(ctx, khatma, "reassign"))) {
+      return { error: "too_many_changes" };
+    }
     return ops.reassign(ctx, khatma, rota, args);
   },
 });
 
+/** Shares one hourly budget with `markNotDone`: each mark schedules a cheer. */
 export const markDone = sessionMutation({
   args: { inviteCode: v.string(), readId: v.id("rotaReads") },
-  handler: async (ctx, args): ReturnType<typeof ops.markDone> => {
+  handler: async (
+    ctx,
+    args,
+  ): Promise<Awaited<ReturnType<typeof ops.markDone>> | TooMany> => {
     const { person, khatma, rota } = await requireRotaOrganizer(
       ctx,
       args.inviteCode,
       "readings",
     );
+    if (!(await withinTodayBudget(ctx, khatma, "mark"))) {
+      return { error: "too_many_changes" };
+    }
     return ops.markDone(ctx, khatma, rota, args, { personId: person._id });
   },
 });
 
 export const markNotDone = sessionMutation({
   args: { inviteCode: v.string(), readId: v.id("rotaReads") },
-  handler: async (ctx, args): ReturnType<typeof ops.markNotDone> => {
+  handler: async (
+    ctx,
+    args,
+  ): Promise<Awaited<ReturnType<typeof ops.markNotDone>> | TooMany> => {
     const { khatma, rota } = await requireRotaOrganizer(
       ctx,
       args.inviteCode,
       "readings",
     );
+    if (!(await withinTodayBudget(ctx, khatma, "mark"))) {
+      return { error: "too_many_changes" };
+    }
     return ops.markNotDone(ctx, khatma, rota, args);
   },
 });
@@ -1147,5 +1195,38 @@ export const removePauseDate = sessionMutation({
       "settings",
     );
     return ops.removePauseDate(ctx, khatma, rota, args);
+  },
+});
+
+// ---------------------------------------------------------------------------
+// The public status link
+
+/**
+ * The owner, and a co-organizer with Settings: the khatma's public status
+ * link's token, or null while it is off. Null for anyone else.
+ */
+export const publicLink = sessionQuery({
+  args: { inviteCode: v.string() },
+  handler: async (ctx, args): Promise<{ token: string | null } | null> => {
+    const found = await organizerRota(ctx, args.inviteCode, "settings");
+    return found && { token: found.khatma.publicToken ?? null };
+  },
+});
+
+/**
+ * Turns the public status link on with a new token (which also replaces a
+ * link that was on: the old one stops working), or off. Turning it off works
+ * on an archived khatma too, so an old link can always be taken down.
+ */
+export const setPublicLink = sessionMutation({
+  args: { inviteCode: v.string(), on: v.boolean() },
+  handler: async (ctx, args): Promise<{ ok: true; token: string | null }> => {
+    const { khatma } = args.on
+      ? await requireRotaOrganizer(ctx, args.inviteCode, "settings")
+      : await requireOrganizer(ctx, args.inviteCode, "settings");
+    if (khatma.kind !== "rota") throw new ConvexError({ code: "forbidden" });
+    const token = args.on ? newPublicToken() : null;
+    await ctx.db.patch(khatma._id, { publicToken: token ?? undefined });
+    return { ok: true, token };
   },
 });

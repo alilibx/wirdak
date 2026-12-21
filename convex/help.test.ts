@@ -164,6 +164,43 @@ test("webm voice notes with a codec are accepted", async () => {
   expect(mine[0]?.messages[0]?.voiceUrl).toBeTruthy();
 });
 
+test("naming someone's attached file in a refused message never deletes it", async () => {
+  const t = convexTest(schema, modules);
+  await member(t);
+  const shot = await store(t, 100, "image/jpeg");
+  const voice = await store(t, 1000, "audio/mp4");
+  const first = await send(t, {
+    text: "a",
+    screenshotId: shot,
+  });
+  if (!("requestId" in first)) throw new Error(JSON.stringify(first));
+  expect(
+    "requestId" in (await send(t, { voiceId: voice, voiceSeconds: 5 })),
+  ).toBe(true);
+
+  // A follow-up may carry no screenshot, and a voice note must be 1 to 120 seconds:
+  // both are refused, and both files stay where they are.
+  expect(
+    await send(t, {
+      requestId: first.requestId,
+      text: "b",
+      screenshotId: shot,
+    }),
+  ).toEqual({ error: "bad_file" });
+  expect(await send(t, { voiceId: voice, voiceSeconds: 0 })).toEqual({
+    error: "bad_file",
+  });
+  expect(await t.run((ctx) => ctx.db.system.get(shot))).not.toBeNull();
+  expect(await t.run((ctx) => ctx.db.system.get(voice))).not.toBeNull();
+
+  // An unattached one is still cleaned up.
+  const stray = await store(t, 1000, "audio/mp4");
+  expect(await send(t, { voiceId: stray, voiceSeconds: 0 })).toEqual({
+    error: "bad_file",
+  });
+  expect(await t.run((ctx) => ctx.db.system.get(stray))).toBeNull();
+});
+
 test("a file can't be attached twice", async () => {
   const t = convexTest(schema, modules);
   await member(t);
