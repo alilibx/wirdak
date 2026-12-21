@@ -180,12 +180,32 @@ test("the nightly run catches up every day missed since the last row", async () 
   expect(all.at(-1)).toMatchObject({ totalMembers: 1, ajzaFinished: 2 });
 });
 
-test("the nightly run leaves an empty table to the backfill", async () => {
+test("with no rows and no backfill, the nightly run starts from the first day there is data", async () => {
   const t = convexTest(schema, modules);
   await seed(t);
-  vi.setSystemTime(noon(D + 1));
+  vi.setSystemTime(noon(D + 3));
   await t.mutation(internal.stats.rollupYesterday, {});
-  expect(await rows(t)).toEqual([]);
+  const all = await rows(t);
+  expect(all.map((r) => r.day)).toEqual([D, D + 1, D + 2]);
+  expect(all.at(-1)).toMatchObject({
+    totalMembers: 1,
+    totalKhatmas: 1,
+    totalRoundsCompleted: 1,
+  });
+  // Caught up, so milestones are on, with the ones already passed marked.
+  expect(
+    await t.run((ctx) =>
+      ctx.db
+        .query("counters")
+        .withIndex("by_key", (q) => q.eq("key", "stats:backfilledAt"))
+        .first(),
+    ),
+  ).not.toBeNull();
+  expect(
+    (await t.run((ctx) => ctx.db.query("milestonesSent").collect())).map(
+      (s) => `${s.metric}:${s.value}`,
+    ),
+  ).toEqual(["completed:1"]);
 });
 
 test("the backfill writes every day from the first one to yesterday", async () => {
@@ -505,4 +525,46 @@ test("a day's row counts the rotating khatma days completed in it", async () => 
   await t.mutation(internal.stats.rollupDay, { day: D + 1 });
 
   expect((await rows(t)).map((r) => r.rotaDaysCompleted)).toEqual([2, 1]);
+});
+
+test("a day's ajza' include the rotating khatma reads done in it", async () => {
+  const t = convexTest(schema, modules);
+  const p = await person(t, noon(D), "+971500000001");
+  const k = await khatma(t, noon(D) + 1000, p);
+  await t.run(async (ctx) => {
+    const dayId = await ctx.db.insert("rotaDays", {
+      khatmaId: k,
+      n: 1,
+      number: 1,
+      cycle: 1,
+      date: "2026-10-20",
+      startedAt: dayStart(D),
+      closesAt: dayStart(D + 1),
+      completedAt: null,
+      closedAt: null,
+      unreadSentAt: null,
+      summarySentAt: null,
+    });
+    const read = (juz: number, doneAt: number | null) =>
+      ctx.db.insert("rotaReads", {
+        dayId,
+        khatmaId: k,
+        juz,
+        slot: juz,
+        holderId: null,
+        readerId: null,
+        doneAt,
+        doneByOrganizer: false,
+        reassignedAt: null,
+      });
+    await read(1, noon(D) + 2000);
+    await read(2, noon(D) + 3000);
+    await read(3, noon(D + 1));
+    await read(4, null);
+  });
+
+  await t.mutation(internal.stats.rollupDay, { day: D });
+  await t.mutation(internal.stats.rollupDay, { day: D + 1 });
+
+  expect((await rows(t)).map((r) => r.ajzaFinished)).toEqual([2, 1]);
 });
