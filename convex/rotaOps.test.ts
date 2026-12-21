@@ -107,7 +107,7 @@ test("nobody is me to an admin, not even a reader with no account", async () => 
   const t = convexTest(schema, modules);
   const { khatmaId } = await setup(t);
   const people = await onKhatma(t, khatmaId, (ctx, khatma, rota) =>
-    ops.people(ctx, khatma, rota, ADMIN),
+    ops.people(ctx, khatma, rota, ADMIN, { readings: true }),
   );
   const today = await onKhatma(t, khatmaId, (ctx, khatma, rota) =>
     ops.today(ctx, khatma, rota, ADMIN, { phones: true }),

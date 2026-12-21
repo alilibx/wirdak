@@ -574,8 +574,14 @@ export const people = sessionQuery({
   handler: async (ctx, args): Promise<ops.PeopleView | null> => {
     const found = await organizerRota(ctx, args.inviteCode, "people");
     if (!found) return null;
-    const { person, khatma, rota } = found;
-    return ops.people(ctx, khatma, rota, { personId: person._id });
+    const { person, khatma, rota, role } = found;
+    return ops.people(
+      ctx,
+      khatma,
+      rota,
+      { personId: person._id },
+      { readings: allows(role, "readings") },
+    );
   },
 });
 

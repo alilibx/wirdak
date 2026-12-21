@@ -163,7 +163,7 @@ export type PeopleView = {
    * Today's khatma, read-only: who reads each juz' today, after any juz' given
    * to someone else. Null with no day open (before khatma 1, or between days).
    */
-  current: { number: number; date: string; rows: DayRow[] } | null;
+  current: { number: number; date: string; rows: TodayRow[] } | null;
   rows: {
     juz: number;
     /** The juz''s first reader. */
@@ -226,6 +226,43 @@ async function isOwnerParticipant(
   p: Doc<"rotaParticipants">,
 ): Promise<boolean> {
   return isOwnerRow(p, khatma, await ctx.db.get(khatma.creatorPersonId));
+}
+
+/** A juz' of today's list: who reads it, and how its reading stands. */
+export type TodayRow = DayRow & {
+  /**
+   * Whether it is read, and which of its readers answered «ليس بعد» (none
+   * once it is read). Null for a viewer without Readings: what was read is
+   * the Today screen's, which needs it.
+   */
+  reading: { done: boolean; notYet: Id<"rotaParticipants">[] } | null;
+};
+
+/** Today's reads as the list shows them, juz' by juz'. */
+async function todayRows(
+  ctx: QueryCtx,
+  dayId: Id<"rotaDays">,
+  actor: Actor,
+  readings: boolean,
+): Promise<TodayRow[]> {
+  const reads = (
+    await ctx.db
+      .query("rotaReads")
+      .withIndex("by_day_juz", (q) => q.eq("dayId", dayId))
+      .collect()
+  ).sort((a, b) => a.juz - b.juz);
+  const rows = await dayRows(ctx, reads, actor);
+  return rows.map((row, i) => {
+    if (!readings) return { ...row, reading: null };
+    const r = reads[i]!;
+    const done = r.doneAt !== null;
+    const notYet: Id<"rotaParticipants">[] = [];
+    if (!done && row.reader && r.notYetAt != null) notYet.push(row.reader.id);
+    if (!done && row.partner && r.partnerNotYetAt != null) {
+      notYet.push(row.partner.id);
+    }
+    return { ...row, reading: { done, notYet } };
+  });
 }
 
 function personState(
@@ -304,6 +341,8 @@ export async function people(
   khatma: Doc<"khatmas">,
   rota: RotaConfig,
   actor: Actor,
+  /** Whether the viewer has Readings, which today's list needs to say what was read. */
+  { readings }: { readings: boolean },
 ): Promise<PeopleView> {
   const target = await targetDay(ctx, khatma);
   const today = await currentDay(ctx, khatma, rota.timeZone);
@@ -407,16 +446,7 @@ export async function people(
     current: today && {
       number: today.number,
       date: today.date,
-      rows: await dayRows(
-        ctx,
-        (
-          await ctx.db
-            .query("rotaReads")
-            .withIndex("by_day_juz", (q) => q.eq("dayId", today._id))
-            .collect()
-        ).sort((a, b) => a.juz - b.juz),
-        actor,
-      ),
+      rows: await todayRows(ctx, today._id, actor, readings),
     },
     rows,
     participants: participants.map((p) => ({

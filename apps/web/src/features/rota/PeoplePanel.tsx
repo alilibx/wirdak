@@ -596,10 +596,44 @@ function ShowingSwitch({
   );
 }
 
+/** Where a reader on today's list stands. */
+type TodayStatus = "read" | "unread" | "notJoined";
+
+/** What today's list shows: everyone, or only those with one status. */
+type TodayFilter = "all" | TodayStatus;
+
+const FILTERS: readonly TodayFilter[] = ["all", "read", "unread", "notJoined"];
+
 /**
- * Today's khatma: who reads each juz' today, after any juz' given to someone else. Pressing a
- * reader opens their sheet, whose changes start from the next khatma; today stays as it is. An
- * empty juz' isn't pressed here: its number moves on by tomorrow, so adding is on «القادمة».
+ * A reader's status on today's list. A juz' is read for both of its readers once either finishes
+ * it. Not joined is the Today grid's rule: someone still in the khatma who hasn't sent the join
+ * message, unless they run the khatma (they read from the app).
+ */
+function todayStatus(done: boolean, person: Person | undefined): TodayStatus {
+  if (done) return "read";
+  if (
+    person &&
+    !person.joined &&
+    !person.isOrganizer &&
+    !person.isCoOrganizer &&
+    !person.stopped &&
+    !person.silenced
+  ) {
+    return "notJoined";
+  }
+  return "unread";
+}
+
+const statusChip =
+  "inline-flex min-h-9 items-center gap-1 rounded-full px-3 py-0.5 text-base font-semibold";
+
+/**
+ * Today's khatma: who reads each juz' today, after any juz' given to someone else, and where each
+ * reader stands: read, not yet (with «ليس بعد» when they said so), or not joined, which links to
+ * the join message as on «القادمة». Filters above it narrow the list to one status, each with its
+ * count of readers. Pressing a reader opens their sheet, whose changes start from the next khatma;
+ * today stays as it is. An empty juz' isn't pressed here: its number moves on by tomorrow, so
+ * adding is on «القادمة».
  */
 function TodayList({
   view,
@@ -612,80 +646,174 @@ function TodayList({
   archived: boolean;
   onPress: (person: Person, todayJuz: number) => void;
 }) {
+  const [filter, setFilter] = useState<TodayFilter>("all");
   const look = (held: boolean) =>
     `flex min-h-14 min-w-[12rem] flex-1 items-center gap-3 rounded-ui border-2 px-4 py-2 text-start ${
       held
         ? "border-line bg-card"
         : "border-dashed border-dash bg-transparent text-ink-soft"
     }`;
+  const personOf = (id: Id<"rotaParticipants">) =>
+    view.participants.find((p) => p.id === id);
+  const rows = current.rows.map((row) => ({
+    row,
+    readers: [row.reader, row.partner]
+      .filter((reader) => reader !== null)
+      .map((reader) => ({
+        reader,
+        person: personOf(reader.id),
+        // Null for a viewer without Readings, or from a backend older than this page.
+        status: row.reading
+          ? todayStatus(row.reading.done, personOf(reader.id))
+          : null,
+      })),
+  }));
+  const withStatus = current.rows.some((row) => row.reading);
+  const lines = rows.flatMap((r) => r.readers);
+  const count = (f: TodayFilter) =>
+    f === "all" ? lines.length : lines.filter((l) => l.status === f).length;
+  const shown = rows
+    .map((r) => ({
+      ...r,
+      readers:
+        filter === "all"
+          ? r.readers
+          : r.readers.filter((l) => l.status === filter),
+    }))
+    // A juz' with no reader only shows on «الكل».
+    .filter((r) => (filter === "all" ? true : r.readers.length > 0));
+
   return (
-    <ol className="mt-4 grid gap-2">
-      {current.rows.map((row) => {
-        const number = (
-          <span className="w-7 shrink-0 text-center font-semibold text-green-deep">
-            {toWesternDigits(row.juz)}
-          </span>
-        );
-        const readers = [row.reader, row.partner].filter(
-          (reader) => reader !== null,
-        );
-        if (readers.length === 0) {
-          return (
-            <li key={row.juz}>
-              <div className={look(false)}>
-                {number}
-                <span>{t.rota.noReader}</span>
-              </div>
-            </li>
-          );
-        }
-        return (
-          <li key={row.juz} className="grid gap-1.5">
-            {readers.map((reader) => {
-              const other = reader === row.reader ? row.partner : row.reader;
-              const person = view.participants.find((p) => p.id === reader.id);
-              const content = (
-                <>
-                  {number}
-                  <span className="min-w-0">
-                    <span className="block font-medium">
-                      {reader.isMe ? t.rota.me : reader.name}
-                    </span>
-                    {reader === row.reader && row.holder && (
-                      <span className="block text-base text-ink-soft">
-                        {t.rota.givenFor(
-                          row.holder.isMe ? t.rota.me : row.holder.name,
+    <>
+      {withStatus && (
+        <div
+          role="group"
+          aria-label={t.rota.filterLabel}
+          className="mt-4 flex flex-wrap gap-2"
+        >
+          {FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+              className="min-h-11 rounded-full border-2 border-line bg-card px-4 py-1 font-semibold text-ink-soft aria-pressed:border-green aria-pressed:bg-chosen aria-pressed:text-green-deep"
+            >
+              {t.rota.filterCount(t.rota.filters[f], count(f))}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.length === 0 ? (
+        <p className="mt-4 text-ink-soft">{t.rota.filterEmpty}</p>
+      ) : (
+        <ol className="mt-4 grid gap-2">
+          {shown.map(({ row, readers }) => {
+            const number = (
+              <span className="w-7 shrink-0 text-center font-semibold text-green-deep">
+                {toWesternDigits(row.juz)}
+              </span>
+            );
+            if (readers.length === 0) {
+              return (
+                <li key={row.juz}>
+                  <div className={look(false)}>
+                    {number}
+                    <span>{t.rota.noReader}</span>
+                  </div>
+                </li>
+              );
+            }
+            return (
+              <li key={row.juz} className="grid gap-1.5">
+                {readers.map(({ reader, person, status }) => {
+                  const other =
+                    reader === row.reader ? row.partner : row.reader;
+                  const content = (
+                    <>
+                      {number}
+                      <span className="min-w-0">
+                        <span className="block font-medium">
+                          {reader.isMe ? t.rota.me : reader.name}
+                        </span>
+                        {reader === row.reader && row.holder && (
+                          <span className="block text-base text-ink-soft">
+                            {t.rota.givenFor(
+                              row.holder.isMe ? t.rota.me : row.holder.name,
+                            )}
+                          </span>
+                        )}
+                        {other && (
+                          <span className="block text-base text-ink-soft">
+                            {t.rota.sharesWith(
+                              other.isMe ? t.rota.me : other.name,
+                            )}
+                          </span>
+                        )}
+                        {row.reading?.notYet.includes(reader.id) && (
+                          <span className="block text-base text-ink-soft">
+                            {t.rota.answerNotYet}
+                          </span>
                         )}
                       </span>
-                    )}
-                    {other && (
-                      <span className="block text-base text-ink-soft">
-                        {t.rota.sharesWith(other.isMe ? t.rota.me : other.name)}
+                    </>
+                  );
+                  const chip =
+                    status === null ? null : status === "read" ? (
+                      <span
+                        className={`${statusChip} bg-green/15 text-green-deep`}
+                      >
+                        {t.rota.statusRead}
+                        <span aria-hidden="true">✓</span>
                       </span>
-                    )}
-                  </span>
-                </>
-              );
-              // Someone with no juz' in the next khatma has nothing there to change.
-              return !archived && person && person.juz.length > 0 ? (
-                <button
-                  key={reader.id}
-                  type="button"
-                  onClick={() => onPress(person, row.juz)}
-                  className={look(true)}
-                >
-                  {content}
-                </button>
-              ) : (
-                <div key={reader.id} className={look(true)}>
-                  {content}
-                </div>
-              );
-            })}
-          </li>
-        );
-      })}
-    </ol>
+                    ) : status === "notJoined" && person && !archived ? (
+                      <JoinChip
+                        person={person}
+                        isMe={reader.isMe}
+                        title={view.title}
+                        daysKind={view.daysKind}
+                        joinLink={view.joinLink}
+                      />
+                    ) : status === "notJoined" ? (
+                      <span
+                        className={`${statusChip} bg-saffron-soft text-saffron-ink`}
+                      >
+                        {t.rota.notJoinedShort}
+                      </span>
+                    ) : (
+                      <span
+                        className={`${statusChip} bg-paper-2 text-ink-soft`}
+                      >
+                        {t.rota.statusUnread}
+                      </span>
+                    );
+                  // Someone with no juz' in the next khatma has nothing there to change.
+                  return (
+                    <div
+                      key={reader.id}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      {!archived && person && person.juz.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => onPress(person, row.juz)}
+                          className={look(true)}
+                        >
+                          {content}
+                        </button>
+                      ) : (
+                        <div className={look(true)}>{content}</div>
+                      )}
+                      {chip}
+                    </div>
+                  );
+                })}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </>
   );
 }
 
@@ -795,6 +923,8 @@ export function PeoplePanel({
 
       {onToday ? (
         <TodayList
+          // A new day, or another khatma, starts with everyone shown.
+          key={`${inviteCode}:${current.number}:${current.date}`}
           view={view}
           current={current}
           archived={archived}
