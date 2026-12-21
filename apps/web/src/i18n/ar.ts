@@ -852,6 +852,19 @@ export const ar = {
     viewToday: "اليوم",
     viewNext: "القادمة",
     viewNumber: (number: number) => `الختمة ${toWesternDigits(number)}`,
+    /** Where each reader on today's list stands: read, not yet, or not joined (the join chip). */
+    statusRead: "قرأ",
+    statusUnread: "لم يقرأ",
+    /** The filters above today's list; each shows its count. */
+    filterLabel: "من تعرض",
+    filters: {
+      all: "الكل",
+      read: "قرأ",
+      unread: "لم يقرأ",
+      notJoined: "لم ينضمّ",
+    },
+    filterCount: (label: string, n: number) => `${label} ${toWesternDigits(n)}`,
+    filterEmpty: "لا أحد في هذه القائمة الآن.",
     requestsWaiting: (n: number) =>
       n === 1
         ? "طلب انضمام واحد ينتظر ردّك."

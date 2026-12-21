@@ -1331,3 +1331,224 @@ describe("PeoplePanel", () => {
     });
   });
 });
+
+describe("PeoplePanel, today's list", () => {
+  const reader = (p: { id: Id<"rotaParticipants">; name: string }) => ({
+    id: p.id,
+    name: p.name,
+    isMe: false,
+  });
+  const joinedReader = { ...shown, id: pid("p3"), name: "هند", joined: true };
+  const organizer = {
+    ...shown,
+    id: pid("p4"),
+    name: "المنظّم",
+    isOrganizer: true,
+  };
+  const today = (rows: PeopleView["rows"]): PeopleView => {
+    const base = makeView();
+    return {
+      ...base,
+      participants: [
+        { ...hidden, ...held([2]) },
+        { ...shown, joined: true, ...held([3]) },
+        { ...joinedReader, ...held([4]) },
+        { ...organizer, ...held([5]) },
+      ],
+      rows,
+      current: {
+        number: 1,
+        date: "2026-10-30",
+        rows: Array.from({ length: 30 }, (_, i) => {
+          const juz = i + 1;
+          const who =
+            juz === 1
+              ? hidden
+              : juz === 2
+                ? shown
+                : juz === 3
+                  ? joinedReader
+                  : juz === 4
+                    ? organizer
+                    : null;
+          return {
+            juz,
+            reader: who && reader(who),
+            partner: null,
+            holder: null,
+            reading: {
+              done: juz === 2,
+              notYet: juz === 3 ? [joinedReader.id] : [],
+            },
+          };
+        }),
+      },
+    };
+  };
+
+  /** The line of the reader named `name`: their row and its chip. */
+  const lineOf = (name: string) =>
+    screen.getByText(name).closest("li") as HTMLElement;
+
+  it("says beside each reader whether they read today, haven't, or haven't joined", () => {
+    m.view = today(makeView().rows);
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    expect(within(lineOf("سعد")).getByText(t.rota.notJoinedShort)).toBeTruthy();
+    expect(within(lineOf("منى")).getByText(t.rota.statusRead)).toBeTruthy();
+    expect(within(lineOf("هند")).getByText(t.rota.statusUnread)).toBeTruthy();
+    expect(within(lineOf("هند")).getByText(t.rota.answerNotYet)).toBeTruthy();
+    // Whoever runs the khatma reads from the app: never «لم ينضمّ».
+    const own = within(lineOf("المنظّم"));
+    expect(own.getByText(t.rota.statusUnread)).toBeTruthy();
+    expect(own.queryByText(t.rota.notJoinedShort)).toBeNull();
+  });
+
+  it("filters the list by status, each filter with its count", async () => {
+    m.view = today(makeView().rows);
+    const user = userEvent.setup();
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    const filter = (label: string, n: number) =>
+      screen.getByRole("button", { name: t.rota.filterCount(label, n) });
+    expect(filter(t.rota.filters.all, 4)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getAllByText(t.rota.noReader).length).toBeGreaterThan(0);
+
+    await user.click(filter(t.rota.filters.unread, 2));
+    expect(screen.getByText("هند")).toBeInTheDocument();
+    expect(screen.getByText("المنظّم")).toBeInTheDocument();
+    expect(screen.queryByText("منى")).toBeNull();
+    expect(screen.queryByText("سعد")).toBeNull();
+    // A juz' with no reader shows on «الكل» alone.
+    expect(screen.queryAllByText(t.rota.noReader)).toHaveLength(0);
+
+    await user.click(filter(t.rota.filters.read, 1));
+    expect(screen.getByText("منى")).toBeInTheDocument();
+    expect(screen.queryByText("هند")).toBeNull();
+
+    await user.click(filter(t.rota.filters.notJoined, 1));
+    expect(screen.getByText("سعد")).toBeInTheDocument();
+    expect(screen.queryByText("منى")).toBeNull();
+  });
+
+  it("says so when a filter leaves nobody", async () => {
+    const view = today(makeView().rows);
+    m.view = {
+      ...view,
+      current: {
+        ...view.current!,
+        rows: view.current!.rows.map((row) => ({
+          ...row,
+          reading: { done: true, notYet: [] },
+        })),
+      },
+    };
+    const user = userEvent.setup();
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    await user.click(
+      screen.getByRole("button", {
+        name: t.rota.filterCount(t.rota.filters.unread, 0),
+      }),
+    );
+    expect(screen.getByText(t.rota.filterEmpty)).toBeInTheDocument();
+  });
+  it("shows no status or filters to a viewer without Readings", () => {
+    const view = today(makeView().rows);
+    m.view = {
+      ...view,
+      current: {
+        ...view.current!,
+        rows: view.current!.rows.map((row) => ({ ...row, reading: null })),
+      },
+    };
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    expect(screen.getByText("منى")).toBeInTheDocument();
+    expect(screen.queryByText(t.rota.statusRead)).toBeNull();
+    expect(screen.queryByText(t.rota.statusUnread)).toBeNull();
+    expect(screen.queryByText(t.rota.notJoinedShort)).toBeNull();
+    expect(
+      screen.queryByRole("group", { name: t.rota.filterLabel }),
+    ).toBeNull();
+  });
+  it("a not-joined reader with a number gets the resend link, plain text once archived", () => {
+    const view = today(makeView().rows);
+    const withPhone = { ...shown, id: pid("p5"), name: "رنا" };
+    const m5 = {
+      ...view,
+      participants: [...view.participants, { ...withPhone, ...held([6]) }],
+      current: {
+        ...view.current!,
+        rows: view.current!.rows.map((row) =>
+          row.juz === 5
+            ? {
+                ...row,
+                reader: reader(withPhone),
+                reading: { done: false, notYet: [] },
+              }
+            : row,
+        ),
+      },
+    };
+    m.view = m5;
+    const { unmount } = render(
+      <PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />,
+    );
+    expect(
+      within(lineOf("رنا")).getByRole("link", { name: t.rota.notJoined }),
+    ).toBeInTheDocument();
+    unmount();
+    m.view = { ...m5, archived: true };
+    render(<PeoplePanel inviteCode="CODE" archived viewerIsOwner />);
+    expect(within(lineOf("رنا")).queryByRole("link")).toBeNull();
+    expect(within(lineOf("رنا")).getByText(t.rota.notJoinedShort)).toBeTruthy();
+  });
+
+  it("both readers of a read shared juz' say «قرأ»; unread, each says where they stand", () => {
+    const view = today(makeView().rows);
+    const withShare = (done: boolean) => ({
+      ...view,
+      current: {
+        ...view.current!,
+        rows: view.current!.rows.map((row) =>
+          row.juz === 3
+            ? {
+                ...row,
+                partner: reader(hidden),
+                reading: { done, notYet: done ? [] : [joinedReader.id] },
+              }
+            : row.juz === 1
+              ? { ...row, reader: null }
+              : row,
+        ),
+      },
+    });
+    m.view = withShare(true);
+    const { unmount } = render(
+      <PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />,
+    );
+    const juz3 = screen.getByText("هند").closest("li") as HTMLElement;
+    expect(within(juz3).getAllByText(t.rota.statusRead)).toHaveLength(2);
+    unmount();
+
+    m.view = withShare(false);
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    const unread = screen.getByText("هند").closest("li") as HTMLElement;
+    expect(within(unread).getByText(t.rota.statusUnread)).toBeTruthy();
+    expect(within(unread).getByText(t.rota.notJoinedShort)).toBeTruthy();
+    expect(within(unread).getAllByText(t.rota.answerNotYet)).toHaveLength(1);
+  });
+
+  it("a reader no longer in the khatma reads «لم يقرأ», never «لم ينضمّ»", () => {
+    const view = today(makeView().rows);
+    m.view = {
+      ...view,
+      // سعد (juz' 1, not joined) has left: today's row keeps his name.
+      participants: view.participants.filter((p) => p.id !== hidden.id),
+    };
+    render(<PeoplePanel inviteCode="CODE" archived={false} viewerIsOwner />);
+    const line = within(lineOf("سعد"));
+    expect(line.getByText(t.rota.statusUnread)).toBeTruthy();
+    expect(line.queryByText(t.rota.notJoinedShort)).toBeNull();
+  });
+});

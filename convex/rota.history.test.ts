@@ -233,6 +233,73 @@ test("a juz' given to someone else today names its reader and its holder", async
   expect(after.holder?.id).toBe(holder);
 });
 
+test("today's rows say whether each juz' is read and who answered «ليس بعد»", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const eight = await add(t, s, 8);
+  const nine = await add(t, s, 9);
+  await t.mutation(internal.rotaDays.tick, { khatmaId: s.khatmaId });
+  const before = (await people(t, s))!.current!.rows;
+  expect(before[7]).toMatchObject({ reading: { done: false, notYet: [] } });
+  await t.run(async (ctx) => {
+    const reads = await ctx.db
+      .query("rotaReads")
+      .withIndex("by_khatma", (q) => q.eq("khatmaId", s.khatmaId))
+      .collect();
+    const of = (juz: number) => reads.find((r) => r.juz === juz)!._id;
+    await ctx.db.patch(of(8), { doneAt: NOW, doneById: eight });
+    await ctx.db.patch(of(9), { notYetAt: NOW });
+  });
+  const rows = (await people(t, s))!.current!.rows;
+  expect(rows[7]).toMatchObject({ reading: { done: true, notYet: [] } });
+  expect(rows[8]).toMatchObject({ reading: { done: false, notYet: [nine] } });
+});
+
+test("today's row of a shared juz' says which reader answered «ليس بعد», until it is read", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const first = await add(t, s, 8);
+  const second = await add(t, s, 9);
+  await t.mutation(internal.rotaDays.tick, { khatmaId: s.khatmaId });
+  const readOf8 = () =>
+    t.run(
+      async (ctx) =>
+        (await ctx.db
+          .query("rotaReads")
+          .withIndex("by_khatma", (q) => q.eq("khatmaId", s.khatmaId))
+          .filter((q) => q.eq(q.field("juz"), 8))
+          .first())!,
+    );
+  const id = (await readOf8())._id;
+  await t.run((ctx) =>
+    ctx.db.patch(id, { partnerId: second, partnerNotYetAt: NOW }),
+  );
+  const shared = (await people(t, s))!.current!.rows[7]!;
+  expect(shared.partner?.id).toBe(second);
+  expect(shared.reading).toEqual({ done: false, notYet: [second] });
+
+  await t.run((ctx) => ctx.db.patch(id, { notYetAt: NOW }));
+  expect((await people(t, s))!.current!.rows[7]!.reading).toEqual({
+    done: false,
+    notYet: [first, second],
+  });
+
+  // Once read, nobody is waiting on it.
+  await t.run((ctx) => ctx.db.patch(id, { doneAt: NOW }));
+  expect((await people(t, s))!.current!.rows[7]!.reading).toEqual({
+    done: true,
+    notYet: [],
+  });
+
+  // Given to someone else, the partner no longer reads it: their answer goes with them.
+  await t.run((ctx) =>
+    ctx.db.patch(id, { doneAt: null, notYetAt: null, reassignedAt: NOW }),
+  );
+  const given = (await people(t, s))!.current!.rows[7]!;
+  expect(given.partner).toBeNull();
+  expect(given.reading).toEqual({ done: false, notYet: [] });
+});
+
 // ---------------------------------------------------------------------------
 // History
 

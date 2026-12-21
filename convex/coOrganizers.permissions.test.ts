@@ -1180,3 +1180,23 @@ test("who the co-organizers are reaches a pool co-organizer only with People", a
     ["سارة", true],
   ]);
 });
+
+test("today's list says what was read only to a viewer with Readings", async () => {
+  const peopleOnly = await rotaWithCoOrganizer(ONLY("people"));
+  const rows = async (c: RotaCtx, who: Who) =>
+    (await c.t.query(api.rota.people, rotaArgs(c, who)))!.current!.rows;
+  for (const row of await rows(peopleOnly, peopleOnly.co)) {
+    expect(row.reading).toBeNull();
+  }
+  for (const row of await rows(peopleOnly, peopleOnly.org)) {
+    expect(row.reading).toMatchObject({ done: false });
+  }
+  const both = await rotaWithCoOrganizer({
+    readings: true,
+    people: true,
+    settings: false,
+  });
+  for (const row of await rows(both, both.co)) {
+    expect(row.reading).not.toBeNull();
+  }
+});

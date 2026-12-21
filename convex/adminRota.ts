@@ -251,7 +251,10 @@ export const people = adminQuery({
   args: { khatmaId: v.id("khatmas") },
   handler: async (ctx, args): Promise<ops.PeopleView | null> => {
     const found = await rotaKhatma(ctx, args.khatmaId);
-    return found && ops.people(ctx, found.khatma, found.rota, ADMIN);
+    return (
+      found &&
+      ops.people(ctx, found.khatma, found.rota, ADMIN, { readings: true })
+    );
   },
 });
 
