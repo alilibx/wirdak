@@ -10,7 +10,12 @@ import { enqueue } from "../../rotaOutbox";
 import { env } from "../../whatsapp";
 import { changeCompletedDays } from "../directory";
 import { isArchived } from "../khatma";
-import { readingDaysKind, readsFor, type ReadingDaysKind } from "../rota";
+import {
+  readerNames,
+  readingDaysKind,
+  readsFor,
+  type ReadingDaysKind,
+} from "../rota";
 import { khatmaJoinLink } from "../rotaJoin";
 import { isOwnerRow } from "../rotaOwner";
 import { currentDay, targetDay, type RotaConfig } from "../rotaPlace";
@@ -82,6 +87,8 @@ export type TodayView = {
     doneByName: string | null;
     /** Who of the tile's readers hasn't joined, reader first; empty unless `notJoined`. */
     notJoined: NotJoinedReader[];
+    /** Who reads it today, for the grid's names: the reader, then a shared juz''s second. */
+    names: string[];
   }[];
   participants: {
     id: Id<"rotaParticipants">;
@@ -216,6 +223,7 @@ export async function today(
         : null,
     doneByName: nameOf(r.doneById ?? null),
     notJoined: waiting.get(r._id)!.map(notJoinedOf),
+    names: readerNames(r, byId),
   }));
   const participants = everyone
     .filter((p) => p.removedAt === null)

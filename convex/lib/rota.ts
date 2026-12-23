@@ -131,6 +131,25 @@ export function readsFor(
 }
 
 /**
+ * The names a juz' shows on a grid that day: its reader, then a shared juz''s
+ * second reader while it wasn't given to someone else. Anyone removed from the
+ * khatma, or missing from `people`, is left out.
+ */
+export function readerNames(
+  read: Doc<"rotaReads">,
+  people: ReadonlyMap<Id<"rotaParticipants">, Doc<"rotaParticipants">>,
+): string[] {
+  const ids = [read.readerId];
+  if (read.partnerId != null && read.reassignedAt === null) {
+    ids.push(read.partnerId);
+  }
+  return [...new Set(ids)].flatMap((id) => {
+    const p = id ? people.get(id) : undefined;
+    return p && p.removedAt === null && p.name ? [p.name] : [];
+  });
+}
+
+/**
  * Who shares this juz' with `participantId` that day, by name: the partner for
  * its reader, the reader for its partner. Null when the juz' isn't shared,
  * was reassigned, or the other reader isn't in `names`.

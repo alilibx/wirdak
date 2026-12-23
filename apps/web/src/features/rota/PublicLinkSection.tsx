@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { Button } from "../../components/Button";
+import { SwitchRow } from "../../components/SwitchRow";
 import { t } from "../../i18n/ar";
 import { type RotaBackend, useRotaBackend } from "./backend";
 import { ErrorLine } from "./ErrorLine";
@@ -26,13 +27,14 @@ export function PublicLinkSection({
   archived: boolean;
 }) {
   const backend = useRotaBackend(inviteCode);
-  const { publicLink, setPublicLink } = backend;
-  if (!publicLink || !setPublicLink) return null;
+  const { publicLink, setPublicLink, setPublicNames } = backend;
+  if (!publicLink || !setPublicLink || !setPublicNames) return null;
   return (
     <PublicLink
       backend={backend}
       publicLink={publicLink}
       setPublicLink={setPublicLink}
+      setPublicNames={setPublicNames}
       archived={archived}
     />
   );
@@ -42,15 +44,18 @@ function PublicLink({
   backend,
   publicLink,
   setPublicLink,
+  setPublicNames,
   archived,
 }: {
   backend: RotaBackend;
   publicLink: NonNullable<RotaBackend["publicLink"]>;
   setPublicLink: NonNullable<RotaBackend["setPublicLink"]>;
+  setPublicNames: NonNullable<RotaBackend["setPublicNames"]>;
   archived: boolean;
 }) {
   const link = useQuery(publicLink, backend.scope);
   const set = useMutation(setPublicLink);
+  const setNames = useMutation(setPublicNames);
   const { busy, error, run } = useRotaCall(rotaErrors);
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -78,7 +83,9 @@ function PublicLink({
   return (
     <section aria-label={t.publicStatus.heading} className="mt-8">
       <h2 className="mb-3 text-xl font-semibold">{t.publicStatus.heading}</h2>
-      <p className="text-ink-soft">{t.publicStatus.hint}</p>
+      <p className="text-ink-soft">
+        {link.names ? t.publicStatus.hintNames : t.publicStatus.hint}
+      </p>
       {url === null ? (
         !archived && (
           <div className="mt-3">
@@ -104,6 +111,25 @@ function PublicLink({
             onFocus={(event) => event.target.select()}
             className="mt-1.5 min-h-14 w-full rounded-ui border-2 border-field-line bg-field px-4 text-ink"
           />
+          <SwitchRow
+            label={t.publicStatus.names}
+            on={link.names}
+            // An archived khatma's names can be hidden, never shown.
+            disabled={busy || (archived && !link.names)}
+            onChange={(on) => {
+              setSaved(null);
+              void run(
+                () => setNames({ ...backend.authArgs(), on }),
+                () =>
+                  setSaved(
+                    on ? t.publicStatus.namesOn : t.publicStatus.namesOff,
+                  ),
+              );
+            }}
+          />
+          <p className="mt-2 text-base text-ink-soft">
+            {t.publicStatus.namesHint}
+          </p>
           <div className="mt-3 grid gap-3">
             {!archived && (
               <Button disabled={busy} onClick={() => void copy()}>

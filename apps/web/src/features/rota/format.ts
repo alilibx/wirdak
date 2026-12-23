@@ -24,3 +24,8 @@ export function formatTime(minutes: number): string {
   const clock = `${hour % 12 || 12}:${String(minute).padStart(2, "0")}`;
   return toWesternDigits(`${clock} ${hour < 12 ? t.rota.am : t.rota.pm}`);
 }
+
+/** A juz''s readers as a grid names them: «زينب» or «زينب وليلى». */
+export function joinNames(names: readonly string[]): string {
+  return names.join(" و");
+}

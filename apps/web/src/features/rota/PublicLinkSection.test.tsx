@@ -29,7 +29,7 @@ vi.mock("convex/react", async () => {
 
 beforeEach(() => {
   m.fns = {};
-  m.link = { token: null };
+  m.link = { token: null, names: false };
 });
 
 function renderSection(archived = false) {
@@ -53,7 +53,7 @@ describe("PublicLinkSection", () => {
 
   it("shows the link once on, and replaces or stops it", async () => {
     const user = userEvent.setup();
-    m.link = { token: TOKEN };
+    m.link = { token: TOKEN, names: false };
     renderSection();
     expect(screen.getByLabelText(t.publicStatus.linkLabel)).toHaveValue(
       `${window.location.origin}/s/${TOKEN}`,
@@ -75,8 +75,41 @@ describe("PublicLinkSection", () => {
     ).toBeInTheDocument();
   });
 
+  it("names the readers only once switched on", async () => {
+    const user = userEvent.setup();
+    m.link = { token: TOKEN, names: false };
+    renderSection();
+    expect(screen.getByText(t.publicStatus.hint)).toBeInTheDocument();
+    const names = screen.getByRole("switch", { name: t.publicStatus.names });
+    expect(names).toHaveAttribute("aria-checked", "false");
+    await user.click(names);
+    expect(m.fns["setPublicNames"]).toHaveBeenCalledWith({
+      sessionToken: "tok",
+      inviteCode: "CODE",
+      on: true,
+    });
+    expect(await screen.findByText(t.publicStatus.namesOn)).toBeInTheDocument();
+  });
+
+  it("says the page names the readers while it does", () => {
+    m.link = { token: TOKEN, names: true };
+    renderSection();
+    expect(screen.getByText(t.publicStatus.hintNames)).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: t.publicStatus.names }),
+    ).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("an archived khatma's names can be hidden but not shown", () => {
+    m.link = { token: TOKEN, names: false };
+    renderSection(true);
+    expect(
+      screen.getByRole("switch", { name: t.publicStatus.names }),
+    ).toBeDisabled();
+  });
+
   it("on an archived khatma only offers to turn the link off", () => {
-    m.link = { token: TOKEN };
+    m.link = { token: TOKEN, names: false };
     renderSection(true);
     expect(
       screen.getByRole("button", { name: t.publicStatus.turnOff }),

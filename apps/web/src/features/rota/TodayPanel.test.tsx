@@ -2,10 +2,10 @@ import type { Id } from "@convex/_generated/dataModel";
 import type { TodayView } from "@convex/lib/rotaOps";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../../i18n/ar";
 import { waLink } from "../../lib/whatsapp";
-import { TodayPanel, type Tile } from "./TodayPanel";
+import { GRID_NAMES_KEY, TodayPanel, type Tile } from "./TodayPanel";
 
 vi.mock("../../lib/session", () => ({
   useSessionToken: () => "tok",
@@ -33,6 +33,7 @@ function tile(juz: number, more: Partial<Tile> = {}): Tile {
     partnerAnswer: null,
     doneByName: null,
     notJoined: [],
+    names: ["سعد"],
     ...more,
   };
 }
@@ -94,7 +95,43 @@ async function openNotJoined(juz: number) {
   return screen.getByRole("dialog", { name: t.rota.unreadTitle(juz) });
 }
 
+beforeEach(() => {
+  localStorage.clear();
+});
+
 describe("TodayPanel", () => {
+  it("the grid's switch names each juz''s readers, and the device remembers it", async () => {
+    const view = makeView([
+      tile(5, { ...shared, names: ["سعد", "ليلى"] }),
+      tile(6, { state: "done", answer: null }),
+    ]);
+    const { unmount } = renderPanel(view);
+    const user = userEvent.setup();
+    const names = screen.getByRole("switch", { name: t.rota.gridNames });
+    expect(names).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryByText("سعد وليلى")).toBeNull();
+
+    await user.click(names);
+    expect(names).toHaveAttribute("aria-checked", "true");
+    expect(
+      screen.getByRole("button", {
+        name: t.rota.tileLabelNamed(5, "سعد وليلى", t.rota.legendUnread),
+      }),
+    ).toHaveTextContent("سعد وليلى");
+    expect(
+      screen.getByRole("button", {
+        name: t.rota.tileLabelNamed(6, "سعد", t.rota.legendDone),
+      }),
+    ).toBeInTheDocument();
+    expect(localStorage.getItem(GRID_NAMES_KEY)).toBe("1");
+
+    unmount();
+    renderPanel(view);
+    expect(
+      screen.getByRole("switch", { name: t.rota.gridNames }),
+    ).toHaveAttribute("aria-checked", "true");
+  });
+
   it("a shared tile's sheet shows both readers and answers", async () => {
     renderPanel(
       makeView([

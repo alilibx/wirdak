@@ -124,6 +124,8 @@ export default defineSchema({
      * its progress to anyone without signing in. Missing means the link is off.
      */
     publicToken: v.optional(v.string()),
+    /** The public status page names each juz''s readers; missing means it doesn't. */
+    publicNames: v.optional(v.boolean()),
   })
     .index("by_inviteCode", ["inviteCode"])
     .index("by_publicToken", ["publicToken"])
