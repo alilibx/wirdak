@@ -1204,13 +1204,39 @@ export const removePauseDate = sessionMutation({
 
 /**
  * The owner, and a co-organizer with Settings: the khatma's public status
- * link's token, or null while it is off. Null for anyone else.
+ * link's token, or null while it is off, and whether the page names the
+ * readers. Null for anyone else.
  */
 export const publicLink = sessionQuery({
   args: { inviteCode: v.string() },
-  handler: async (ctx, args): Promise<{ token: string | null } | null> => {
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ token: string | null; names: boolean } | null> => {
     const found = await organizerRota(ctx, args.inviteCode, "settings");
-    return found && { token: found.khatma.publicToken ?? null };
+    return (
+      found && {
+        token: found.khatma.publicToken ?? null,
+        names: found.khatma.publicNames === true,
+      }
+    );
+  },
+});
+
+/**
+ * Whether the public status page names each juz''s readers. It stays with the
+ * khatma when the link is replaced. Turning it off works on an archived khatma
+ * too, like the link itself.
+ */
+export const setPublicNames = sessionMutation({
+  args: { inviteCode: v.string(), on: v.boolean() },
+  handler: async (ctx, args): Promise<{ ok: true }> => {
+    const { khatma } = args.on
+      ? await requireRotaOrganizer(ctx, args.inviteCode, "settings")
+      : await requireOrganizer(ctx, args.inviteCode, "settings");
+    if (khatma.kind !== "rota") throw new ConvexError({ code: "forbidden" });
+    await ctx.db.patch(khatma._id, { publicNames: args.on || undefined });
+    return { ok: true };
   },
 });
 

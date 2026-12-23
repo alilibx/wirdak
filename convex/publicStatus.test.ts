@@ -130,7 +130,7 @@ test("the link is off until an organizer turns it on", async () => {
       sessionToken: s.token,
       inviteCode: s.inviteCode,
     }),
-  ).toEqual({ token: null });
+  ).toEqual({ token: null, names: false });
 
   const token = await turnOn(t, s);
   expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/);
@@ -139,7 +139,7 @@ test("the link is off until an organizer turns it on", async () => {
       sessionToken: s.token,
       inviteCode: s.inviteCode,
     }),
-  ).toEqual({ token });
+  ).toEqual({ token, names: false });
 });
 
 test("shows today's progress and nothing that names or reaches anyone", async () => {
@@ -166,12 +166,13 @@ test("shows today's progress and nothing that names or reaches anyone", async ()
       done: [1],
       total: 30,
       completed: false,
+      readers: null,
     },
     next: { number: 2, date: "2027-01-22" },
     dayAt: expect.any(Number) as number,
     completedDays: null,
   });
-  // A field added later must be one of these, never an id, a name or a phone.
+  // A field added later must be one of these, never an id or a phone.
   expect([...keysOf(body)].sort()).toEqual(
     [
       "archived",
@@ -186,6 +187,7 @@ test("shows today's progress and nothing that names or reaches anyone", async ()
       "next",
       "number",
       "paused",
+      "readers",
       "setupDone",
       "total",
     ].sort(),
@@ -194,6 +196,82 @@ test("shows today's progress and nothing that names or reaches anyone", async ()
   expect(raw).not.toContain("+971");
   expect(raw).not.toContain("قارئ سري");
   expect(raw).not.toContain(s.inviteCode);
+});
+
+test("with names on, each juz' names today's readers, and nothing more", async () => {
+  const t = convexTest(schema, modules);
+  const s = await setup(t);
+  const token = await turnOn(t, s);
+  await t.mutation(api.rota.setPublicNames, {
+    sessionToken: s.token,
+    inviteCode: s.inviteCode,
+    on: true,
+  });
+  expect(
+    await t.query(api.rota.publicLink, {
+      sessionToken: s.token,
+      inviteCode: s.inviteCode,
+    }),
+  ).toEqual({ token, names: true });
+  // Juz' 2 shared with a second reader, juz' 3 given to someone since removed.
+  await t.run(async (ctx) => {
+    const reads = await ctx.db.query("rotaReads").collect();
+    const readerId = reads.find((r) => r.juz === 1)!.readerId!;
+    const add = (name: string, removedAt: number | null) =>
+      ctx.db.insert("rotaParticipants", {
+        khatmaId: s.khatmaId,
+        name,
+        phone: `+97150777${name.length}${removedAt === null ? 1 : 2}`,
+        personId: null,
+        addedAt: NOW,
+        removedAt,
+      });
+    const partner = await add("شريك", null);
+    const gone = await add("محذوف", NOW);
+    for (const read of reads) {
+      if (read.juz === 2) {
+        await ctx.db.patch(read._id, { readerId, partnerId: partner });
+      }
+      if (read.juz === 3) await ctx.db.patch(read._id, { readerId: gone });
+    }
+  });
+
+  const body = (await (await status(t, token)).json()) as {
+    day: { readers: { juz: number; names: string[] }[] };
+  };
+  const readers = body.day.readers;
+  expect(readers).toHaveLength(30);
+  expect(readers[0]).toEqual({ juz: 1, names: ["المنظم"] });
+  expect(readers[1]).toEqual({ juz: 2, names: ["المنظم", "شريك"] });
+  expect(readers[2]).toEqual({ juz: 3, names: [] });
+  const raw = JSON.stringify(body);
+  expect(raw).not.toContain("+971");
+  expect(raw).not.toContain("محذوف");
+  expect([...keysOf(body)]).not.toContain("readerId");
+
+  // Off again: the names go, and an archived khatma can't turn them back on.
+  await t.mutation(api.rota.setPublicNames, {
+    sessionToken: s.token,
+    inviteCode: s.inviteCode,
+    on: false,
+  });
+  expect(await (await status(t, token)).json()).toMatchObject({
+    day: { readers: null },
+  });
+  await t.run((ctx) =>
+    ctx.db
+      .get(s.khatmaId)
+      .then((k) =>
+        ctx.db.patch(s.khatmaId, { rota: { ...k!.rota!, archivedAt: NOW } }),
+      ),
+  );
+  await expect(
+    t.mutation(api.rota.setPublicNames, {
+      sessionToken: s.token,
+      inviteCode: s.inviteCode,
+      on: true,
+    }),
+  ).rejects.toThrow(/archived/);
 });
 
 test("a new link replaces the old one, and off takes it down", async () => {
@@ -281,6 +359,13 @@ test("only the owner and a co-organizer with Settings manage the link", async ()
       }),
     ).toBeNull();
     await expect(turnOn(t, s, who.token)).rejects.toThrow(/forbidden/);
+    await expect(
+      t.mutation(api.rota.setPublicNames, {
+        sessionToken: who.token,
+        inviteCode: s.inviteCode,
+        on: true,
+      }),
+    ).rejects.toThrow(/forbidden/);
   }
   await expect(
     t.query(api.rota.publicLink, { inviteCode: s.inviteCode }),

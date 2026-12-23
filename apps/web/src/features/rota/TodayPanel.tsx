@@ -14,7 +14,7 @@ import { ErrorLine } from "./ErrorLine";
 import { HistoryButton } from "./History";
 import { joinMessageHref, useEnsureJoinLink } from "./JoinStatus";
 import { useRotaCall } from "./useRotaCall";
-import { formatIsoDate, formatTime } from "./format";
+import { formatIsoDate, formatTime, joinNames } from "./format";
 
 export type Tile = TodayView["tiles"][number];
 
@@ -35,24 +35,50 @@ const WORD: Record<Tile["state"], string> = {
   notJoined: t.rota.legendNotJoined,
 };
 
-/** One juz' of the day: its number, and its state as a border and a word for screen readers. */
+/** Where this device remembers whether the organizer's grid shows names. */
+export const GRID_NAMES_KEY = "wirdak.gridNames";
+
+function storedGridNames(): boolean {
+  try {
+    return localStorage.getItem(GRID_NAMES_KEY) === "1";
+  } catch {
+    // Private windows can refuse storage: the grid starts without names.
+    return false;
+  }
+}
+
+/** Whether the grid shows each juz''s readers, remembered on this device. Off at first. */
+export function useGridNames(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(storedGridNames);
+  const set = (next: boolean) => {
+    setOn(next);
+    try {
+      localStorage.setItem(GRID_NAMES_KEY, next ? "1" : "0");
+    } catch {
+      // Not remembered, but this screen still follows it.
+    }
+  };
+  return [on, set];
+}
+
+/**
+ * One juz' of the day: its number, and its state as a border and a word for screen readers. With
+ * `showNames`, who reads it today, under the number.
+ */
 export function GridTile({
   tile,
   disabled,
+  showNames = false,
   onPress,
 }: {
   tile: Tile;
   disabled: boolean;
+  showNames?: boolean;
   onPress: () => void;
 }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      aria-label={t.rota.tileLabel(tile.juz, WORD[tile.state])}
-      onClick={onPress}
-      className={`flex min-h-14 items-center justify-center gap-0.5 rounded-xl border-2 text-xl font-bold disabled:cursor-default ${LOOK[tile.state]}`}
-    >
+  const names = showNames ? tile.names : [];
+  const number = (
+    <>
       {tile.state === "done" && (
         <svg
           width="14"
@@ -69,6 +95,38 @@ export function GridTile({
         </svg>
       )}
       {toWesternDigits(tile.juz)}
+    </>
+  );
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={
+        names.length > 0
+          ? t.rota.tileLabelNamed(tile.juz, joinNames(names), WORD[tile.state])
+          : t.rota.tileLabel(tile.juz, WORD[tile.state])
+      }
+      onClick={onPress}
+      className={`flex min-h-14 items-center justify-center rounded-xl border-2 disabled:cursor-default ${LOOK[tile.state]} ${
+        names.length > 0
+          ? "flex-col px-1 py-1.5 text-center"
+          : "gap-0.5 text-xl font-bold"
+      }`}
+    >
+      {names.length > 0 ? (
+        <>
+          <span className="flex items-center gap-0.5 text-xl font-bold">
+            {number}
+          </span>
+          <span
+            className={`text-sm leading-snug break-words ${tile.state === "done" ? "" : "text-ink-soft"}`}
+          >
+            {joinNames(names)}
+          </span>
+        </>
+      ) : (
+        number
+      )}
     </button>
   );
 }
@@ -379,7 +437,10 @@ export function noDayLine(view: TodayView, dayAt: number): string | null {
   return view.paused && !view.archived ? null : t.rota.ended;
 }
 
-/** The day's 30 ajza' as tiles to press, under a legend of their four states. */
+/**
+ * The day's 30 ajza' as tiles to press, under a legend of their four states and a switch that
+ * names each juz''s readers on the tiles (three to a row, to fit them).
+ */
 export function DayGrid({
   view,
   className = "",
@@ -389,8 +450,32 @@ export function DayGrid({
   className?: string;
   onPress: (tile: Tile) => void;
 }) {
+  const [showNames, setShowNames] = useGridNames();
   return (
     <section aria-label={t.rota.gridLabel} className={className}>
+      <div className="mb-3 flex justify-end">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={showNames}
+          onClick={() => setShowNames(!showNames)}
+          className={`flex min-h-11 items-center gap-2.5 rounded-full border-2 px-3 text-base font-medium ${
+            showNames
+              ? "border-green-fill text-green-deep"
+              : "border-line text-ink-soft"
+          }`}
+        >
+          {t.rota.gridNames}
+          <span
+            aria-hidden="true"
+            className={`flex h-6 w-10 items-center rounded-full p-0.5 transition-colors ${showNames ? "bg-green-fill" : "bg-line"}`}
+          >
+            <span
+              className={`size-5 rounded-full bg-white transition-[margin] ${showNames ? "ms-auto" : "me-auto"}`}
+            />
+          </span>
+        </button>
+      </div>
       <ul className="mb-3 flex flex-wrap gap-3 px-0.5 text-base text-ink-soft">
         <li>
           <i className={`${swatch} border-2 border-dashed border-dash`} />
@@ -409,12 +494,15 @@ export function DayGrid({
           {t.rota.legendDone}
         </li>
       </ul>
-      <div className="grid grid-cols-6 gap-1.5">
+      <div
+        className={`grid gap-1.5 ${showNames ? "grid-cols-3" : "grid-cols-6"}`}
+      >
         {view.tiles.map((tile) => (
           <GridTile
             key={tile.readId}
             tile={tile}
             disabled={view.archived}
+            showNames={showNames}
             onPress={() => onPress(tile)}
           />
         ))}

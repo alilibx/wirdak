@@ -1,7 +1,7 @@
 import type { PublicStatus } from "@convex/lib/publicStatus";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
-import { formatIsoDate, formatTime } from "../features/rota/format";
+import { formatIsoDate, formatTime, joinNames } from "../features/rota/format";
 import { t } from "../i18n/ar";
 
 /** The page asks again this often while it is in view; the CDN keeps each answer as long. */
@@ -26,7 +26,26 @@ function isStatus(x: unknown): x is PublicStatus {
     s["next"] !== null &&
     (s["day"] === null ||
       (typeof s["day"] === "object" &&
-        Array.isArray((s["day"] as Record<string, unknown>)["done"])))
+        Array.isArray((s["day"] as Record<string, unknown>)["done"]) &&
+        isReaders((s["day"] as Record<string, unknown>)["readers"])))
+  );
+}
+
+/** A day's names, or none: missing (an answer from before names) or null (names off). */
+function isReaders(x: unknown): boolean {
+  return (
+    x == null ||
+    (Array.isArray(x) &&
+      x.every(
+        (r: unknown) =>
+          typeof r === "object" &&
+          r !== null &&
+          typeof (r as Record<string, unknown>)["juz"] === "number" &&
+          Array.isArray((r as Record<string, unknown>)["names"]) &&
+          ((r as Record<string, unknown>)["names"] as unknown[]).every(
+            (n) => typeof n === "string",
+          ),
+      ))
   );
 }
 
@@ -46,8 +65,8 @@ export async function fetchStatus(token: string): Promise<Load> {
 }
 
 /**
- * A rota khatma's public status (`/s/:token`): read-only, no sign-in, nobody
- * named. It asks the website's own `/api/status` (never Convex directly), once
+ * A rota khatma's public status (`/s/:token`): read-only, no sign-in, and each
+ * juz''s readers named only when the organizer turned names on. It asks the website's own `/api/status` (never Convex directly), once
  * a minute while the tab is in view.
  */
 export function PublicStatusPage() {
@@ -112,6 +131,10 @@ export function StatusView({ status }: { status: PublicStatus }) {
   const { day } = status;
   const done = new Set(day?.done ?? []);
   const tiles = Array.from({ length: day?.total ?? 0 }, (_, i) => i + 1);
+  // An answer cached from before names existed has no `readers`: no names.
+  const readers = day?.readers
+    ? new Map(day.readers.map((r) => [r.juz, r.names]))
+    : null;
   const next =
     status.next.date === null
       ? null
@@ -180,27 +203,50 @@ export function StatusView({ status }: { status: PublicStatus }) {
           )}
           <ul
             aria-label={t.rota.gridLabel}
-            className="mt-5 grid grid-cols-6 gap-1.5"
+            className={`mt-5 grid gap-1.5 ${readers ? "grid-cols-3" : "grid-cols-6"}`}
           >
             {tiles.map((juz) => {
               const isDone = done.has(juz);
+              const names = readers?.get(juz) ?? [];
+              const state = isDone ? t.rota.legendDone : t.rota.legendUnread;
               return (
                 <li
                   key={juz}
-                  aria-label={t.rota.tileLabel(
-                    juz,
-                    isDone ? t.rota.legendDone : t.rota.legendUnread,
-                  )}
-                  className={`flex min-h-14 items-center justify-center rounded-xl border-2 text-xl font-bold ${
+                  aria-label={
+                    names.length > 0
+                      ? t.rota.tileLabelNamed(juz, joinNames(names), state)
+                      : t.rota.tileLabel(juz, state)
+                  }
+                  className={`flex min-h-14 flex-col items-center justify-center rounded-xl border-2 px-1 py-1.5 text-center ${
                     isDone
                       ? "border-green-fill bg-green-fill text-on-green"
                       : "border-dashed border-dash bg-card text-ink"
                   }`}
                 >
-                  <span aria-hidden="true">{juz}</span>
+                  <span aria-hidden="true" className="text-xl font-bold">
+                    {juz}
+                  </span>
+                  {names.length > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className={`text-sm leading-snug break-words ${isDone ? "" : "text-ink-soft"}`}
+                    >
+                      {joinNames(names)}
+                    </span>
+                  )}
                 </li>
               );
             })}
+          </ul>
+          <ul className="mt-3 flex flex-wrap gap-3 px-0.5 text-base text-ink-soft">
+            <li>
+              <i className="me-1.5 inline-block size-3 rounded-full bg-green-fill align-[-1px]" />
+              {t.rota.legendDone}
+            </li>
+            <li>
+              <i className="me-1.5 inline-block size-3 rounded-full border-2 border-dashed border-dash align-[-1px]" />
+              {t.rota.legendUnread}
+            </li>
           </ul>
         </section>
       )}

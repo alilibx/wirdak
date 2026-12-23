@@ -2,6 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { randomToken } from "./crypto";
 import { isArchived } from "./khatma";
+import { readerNames } from "./rota";
 import { currentDay, targetDay } from "./rotaPlace";
 
 /** `randomToken(16)`: 22 base64url characters, 128 bits. Nobody guesses one. */
@@ -12,10 +13,11 @@ export function newPublicToken(): string {
 }
 
 /**
- * What anyone with a khatma's public link sees, built field by field. It names
- * nobody and carries no id, phone or reader's answer: only how far the khatma
- * has got. Nothing else may be added here without the same care, since the page
- * needs no sign-in.
+ * What anyone with a khatma's public link sees, built field by field. It carries
+ * no id, phone or reader's answer: only how far the khatma has got, and, when
+ * the organizer turns names on, each juz''s readers by the name they were given.
+ * Nothing else may be added here without the same care, since the page needs no
+ * sign-in.
  */
 export type PublicStatus = {
   name: string;
@@ -32,6 +34,11 @@ export type PublicStatus = {
     done: number[];
     total: number;
     completed: boolean;
+    /**
+     * Who reads each juz' today, by the name the organizer gave them; null
+     * unless the organizer turned names on.
+     */
+    readers: { juz: number; names: string[] }[] | null;
   } | null;
   /** The next reading day; `date` is null when the reading days have ended. */
   next: { number: number; date: string | null };
@@ -56,6 +63,17 @@ export async function publicStatusOf(
         .collect()
     : [];
   const target = await targetDay(ctx, khatma);
+  const people =
+    khatma.publicNames === true && reads.length > 0
+      ? new Map(
+          (
+            await ctx.db
+              .query("rotaParticipants")
+              .withIndex("by_khatma", (q) => q.eq("khatmaId", khatma._id))
+              .collect()
+          ).map((p) => [p._id, p]),
+        )
+      : null;
   return {
     name: khatma.name ?? "",
     paused: rota.pausedAt !== null,
@@ -72,6 +90,11 @@ export async function publicStatusOf(
             .sort((a, b) => a - b),
           total: reads.length,
           completed: day.completedAt !== null,
+          readers: people
+            ? reads
+                .map((r) => ({ juz: r.juz, names: readerNames(r, people) }))
+                .sort((a, b) => a.juz - b.juz)
+            : null,
         }
       : null,
     next: { number: target.number, date: target.date },

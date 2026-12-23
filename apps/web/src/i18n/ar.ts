@@ -834,6 +834,11 @@ export const ar = {
     sendJoinTo: (name: string) => `أرسل رسالة الانضمام إلى ${name}`,
     tileLabel: (juz: number, state: string) =>
       `الجزء ${toWesternDigits(juz)}، ${state}`,
+    /** A tile that names its readers: «الجزء 7، زينب وليلى، تمّ». */
+    tileLabelNamed: (juz: number, names: string, state: string) =>
+      `الجزء ${toWesternDigits(juz)}، ${names}، ${state}`,
+    /** The switch on the organizer's grid that shows each juz''s readers. */
+    gridNames: "الأسماء",
     unreadTitle: (juz: number) => `الجزء ${toWesternDigits(juz)} لم يُقرأ بعد`,
     doneTitle: (juz: number) => `الجزء ${toWesternDigits(juz)} تمّت قراءته`,
     holder: (name: string) => `صاحبه اليوم: ${name}`,
@@ -1154,6 +1159,13 @@ export const ar = {
     // The organizer's settings
     heading: "رابط المتابعة العام",
     hint: "صفحة يفتحها أي أحد معه الرابط دون تسجيل دخول، فيرى كم جزءاً قُرئ اليوم. لا تُظهر أسماء القرّاء ولا أرقامهم.",
+    hintNames:
+      "صفحة يفتحها أي أحد معه الرابط دون تسجيل دخول، فيرى كم جزءاً قُرئ اليوم ومن يقرأ كل جزء. لا تُظهر أرقام القرّاء.",
+    names: "أظهر أسماء القرّاء",
+    namesHint:
+      "يرى كل من معه الرابط اسم قارئ كل جزء كما كتبته أنت، ولا يرى رقمه.",
+    namesOn: "تظهر الأسماء الآن في الرابط خلال دقيقتين.",
+    namesOff: "أخفينا الأسماء. تختفي من الرابط خلال دقيقتين.",
     turnOn: "أنشئ الرابط",
     linkLabel: "رابط المتابعة",
     copy: "انسخ الرابط",

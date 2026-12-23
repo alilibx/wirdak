@@ -19,6 +19,7 @@ const STATUS: PublicStatus = {
     done: [1, 2, 7],
     total: 30,
     completed: false,
+    readers: null,
   },
   next: { number: 13, date: "2027-01-22" },
   dayAt: 0,
@@ -68,6 +69,43 @@ describe("PublicStatusPage", () => {
     // No button, link or field: there is nothing to do here.
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("names each juz''s readers when the organizer turned names on", async () => {
+    const readers = Array.from({ length: 30 }, (_, i) => ({
+      juz: i + 1,
+      names: i === 6 ? ["زينب", "ليلى"] : i === 7 ? [] : ["سعد"],
+    }));
+    answer(200, { ...STATUS, day: { ...STATUS.day!, readers } });
+    open();
+    expect(
+      await screen.findByLabelText(
+        t.rota.tileLabelNamed(7, "زينب وليلى", t.rota.legendDone),
+      ),
+    ).toHaveTextContent("زينب وليلى");
+    // A juz' nobody reads today still shows, without a name.
+    expect(
+      screen.getByLabelText(t.rota.tileLabel(8, t.rota.legendUnread)),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows no names from an answer cached before names existed", async () => {
+    const day: Record<string, unknown> = { ...STATUS.day };
+    delete day["readers"];
+    answer(200, { ...STATUS, day });
+    open();
+    expect(
+      await screen.findByLabelText(t.rota.tileLabel(7, t.rota.legendDone)),
+    ).toBeInTheDocument();
+  });
+
+  it("treats names of the wrong shape as unavailable", async () => {
+    answer(200, { ...STATUS, day: { ...STATUS.day!, readers: [{ juz: 1 }] } });
+    open();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      t.publicStatus.unavailable,
+    );
   });
 
   it("says a dead link is not working", async () => {
