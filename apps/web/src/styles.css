@@ -134,6 +134,33 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /*
+   * Narrow layouts. Besides small phones, this is what Chrome on Android lays out when the
+   * phone's font size is large: it zooms the whole page to match, so a 360px phone at 130%
+   * gets a 277px page. At 18px text and 40px titles that page is mostly words. Here the root
+   * size steps down and the display sizes shrink, so the layout fits again; the person's
+   * setting still applies on top, so their text stays larger than everyone else's.
+   */
+  @media (max-width: 359.98px) {
+    html {
+      font-size: 100%;
+    }
+    :root {
+      --text-4xl: 1.875rem;
+      --text-5xl: 2.5rem;
+    }
+  }
+
+  @media (max-width: 319.98px) {
+    html {
+      font-size: 93.75%;
+    }
+    :root {
+      --text-4xl: 1.625rem;
+      --text-5xl: 2.25rem;
+    }
+  }
+
   /* Page headers leave room for the fixed "؟" help button at the top end. */
   main > header {
     padding-inline-end: 3.5rem;
