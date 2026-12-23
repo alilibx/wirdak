@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.19.0](https://github.com/alilibx/wirdak/compare/v0.18.0...v0.19.0) (2026-12-23)
+
+
+### Features
+
+* **rota:** name each juz's readers on the grid, public link included ([#101](https://github.com/alilibx/wirdak/issues/101)) ([06fd3a0](https://github.com/alilibx/wirdak/commit/06fd3a00a6a6c44244429ffaad69c9b99a267765))
+* **web:** sign in by typing a phone number, with the code sent on WhatsApp ([#96](https://github.com/alilibx/wirdak/issues/96)) ([eb80baa](https://github.com/alilibx/wirdak/commit/eb80baa51139d48e38aafa26effa8a0b3c1b7583))
+* **web:** sign in first, and offer a rota khatma to everyone, chosen by default ([#95](https://github.com/alilibx/wirdak/issues/95)) ([43a03af](https://github.com/alilibx/wirdak/commit/43a03af6af471b3ec6acdb97896472ad2eb8dbc3))
+
+
+### Bug Fixes
+
+* **admin:** count rotating khatma reads in stats, and start the rollup without a backfill ([#100](https://github.com/alilibx/wirdak/issues/100)) ([2a37cb6](https://github.com/alilibx/wirdak/commit/2a37cb60cb467178d14a8fac55d6f67b033af015))
+* **web:** fit the layout on narrow screens and large phone text ([#102](https://github.com/alilibx/wirdak/issues/102)) ([95d67cc](https://github.com/alilibx/wirdak/commit/95d67cc595dd34f23e3c8b22b89a9d72aa395650))
+
 ## [0.18.0](https://github.com/alilibx/wirdak/compare/v0.17.0...v0.18.0) (2026-12-21)
 
 
