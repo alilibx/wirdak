@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/alilibx/wirdak/compare/v0.19.0...v0.19.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **copy:** the public khatma page is updated (تُحدَّث) every minute, not talking (تتحدّث) ([#103](https://github.com/alilibx/wirdak/issues/103)) ([1dc3903](https://github.com/alilibx/wirdak/commit/1dc39032c4dddabe83b907deae427af07b486911))
+
 ## [0.19.0](https://github.com/alilibx/wirdak/compare/v0.18.0...v0.19.0) (2026-12-23)
 
 
